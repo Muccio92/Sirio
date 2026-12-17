@@ -60,6 +60,7 @@ form{display:flex;gap:8px;padding:8px 12px calc(10px + env(safe-area-inset-botto
 #txt{flex:1;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:22px;padding:11px 16px;font-size:16px;font-family:inherit;resize:none;max-height:110px}
 #mic,#go{width:46px;height:46px;border-radius:50%;border:1px solid var(--cyan-dim);background:var(--panel);color:var(--cyan);font-size:19px;cursor:pointer;flex:none}
 #go{background:var(--cyan);color:#021018;border-color:var(--cyan)}
+#wakeBtn.on{background:var(--amber);border-color:var(--amber);color:#201400}
 #mic.on{background:var(--amber);border-color:var(--amber);color:#201400}
 
 /* IMPOSTAZIONI */
@@ -79,7 +80,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
 </head>
 <body>
 <header>
-  <span style="width:38px"></span>
+  <button class="iconbtn" id="wakeBtn" aria-label="Attivazione vocale Ehi Sirio" title="Attivazione vocale">👂</button>
   <span class="title">SIRIO</span>
   <button class="iconbtn" id="openSet" aria-label="Impostazioni">⚙</button>
 </header>
@@ -119,15 +120,16 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
 (function(){
   "use strict";
   var STORE = "sirio_v1";
-  var S = { key:"", model:"gemini-2.5-flash", name:"", voice:true, facts:[], history:[] };
+  var S = { key:"", model:"gemini-flash-latest", name:"", voice:true, facts:[], history:[] };
   try { var saved = JSON.parse(localStorage.getItem(STORE) || "null"); if (saved) { for (var k in saved) S[k] = saved[k]; } } catch(e){}
+  if (S.model === "gemini-2.5-flash") S.model = "gemini-flash-latest";
   function persist(){ try { localStorage.setItem(STORE, JSON.stringify(S)); } catch(e){} }
 
   var $ = function(id){ return document.getElementById(id); };
   var log = $("log"), orb = $("orb"), statusEl = $("status"), txt = $("txt"), micBtn = $("mic");
   var busy = false;
 
-  function setState(cls, label){ orb.className = cls || ""; statusEl.textContent = label || "Pronto"; }
+  function setState(cls, label){ if (label === "Pronto" && typeof wakeOn !== "undefined" && wakeOn) label = "In attesa: dì «Ehi Sirio»"; orb.className = cls || ""; statusEl.textContent = label || "Pronto"; }
 
   function addMsg(role, text, sources, isErr){
     var d = document.createElement("div");
@@ -187,15 +189,28 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
   function friendlyError(status, msg){
     if (status === 400 && /API key/i.test(msg || "")) return "La chiave API non è valida. Controllala in ⚙ Impostazioni: deve essere copiata per intero, senza spazi.";
     if (status === 403) return "Google ha rifiutato la richiesta (403). Verifica che la chiave sia attiva su aistudio.google.com.";
-    if (status === 404) return "Il modello «" + S.model + "» non esiste più. In ⚙ Impostazioni prova un altro nome, ad esempio gemini-2.5-flash o gemini-flash-latest.";
-    if (status === 429) return "Hai raggiunto il limite gratuito di richieste di Gemini. Riprova tra qualche minuto (o domani, se è il limite giornaliero).";
+    if (status === 404) return "Il modello «" + S.model + "» non esiste più. In ⚙ Impostazioni prova un altro nome, ad esempio gemini-flash-latest.";
+    if (status === 429) return "Hai raggiunto il limite gratuito di richieste di Gemini. Riprova tra qualche minuto (o domani, se è il limite giornaliero)." + (msg ? "\n\nDettaglio di Google: " + String(msg).slice(0, 260) : "");
     return "Errore di connessione con Gemini" + (status ? " (" + status + ")" : "") + ". Controlla internet e riprova.";
+  }
+
+  async function pickModel(){
+    try {
+      var r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers:{ "x-goog-api-key": S.key } });
+      var d = await r.json();
+      var list = (d.models || []).filter(function(m){ return (m.supportedGenerationMethods || []).indexOf("generateContent") >= 0; })
+        .map(function(m){ return m.name.replace(/^models\//, ""); });
+      if (list.indexOf("gemini-flash-latest") >= 0) return "gemini-flash-latest";
+      var c = list.filter(function(n){ return /^gemini-[\d.]+-flash$/.test(n); }).sort().reverse();
+      return c[0] || null;
+    } catch(e){ return null; }
   }
 
   async function ask(userText){
     if (busy) return;
     if (!S.key){ document.getElementById("settings").classList.add("open"); return; }
     busy = true;
+    if (wrec){ try { wrec.stop(); } catch(e){} }
     window.speechSynthesis && window.speechSynthesis.cancel();
     S.history.push({ r:"u", t:userText });
     if (S.history.length === 1) log.innerHTML = "";
@@ -203,16 +218,26 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
     setState("thinking", "Sirio sta pensando…");
     var recent = S.history.slice(-24).map(function(m){ return { role: m.r === "u" ? "user" : "model", parts:[{ text:m.t }] }; });
     try {
-      var res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(S.model) + ":generateContent", {
-        method:"POST",
-        headers:{ "Content-Type":"application/json", "x-goog-api-key": S.key },
-        body: JSON.stringify({
-          systemInstruction:{ parts:[{ text: systemPrompt() }] },
-          contents: recent,
-          tools:[{ google_search:{} }]
-        })
-      });
-      var data = await res.json().catch(function(){ return {}; });
+      var res, data, mdl = S.model, useSearch = true, fellBack = false;
+      for (var attempt = 0; attempt < 4; attempt++){
+        var body = { systemInstruction:{ parts:[{ text: systemPrompt() }] }, contents: recent };
+        if (useSearch) body.tools = [{ google_search:{} }];
+        res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(mdl) + ":generateContent", {
+          method:"POST",
+          headers:{ "Content-Type":"application/json", "x-goog-api-key": S.key },
+          body: JSON.stringify(body)
+        });
+        data = await res.json().catch(function(){ return {}; });
+        if (res.status === 404 && attempt === 0){
+          var nm = await pickModel();
+          if (nm && nm !== mdl){ mdl = nm; S.model = nm; persist(); continue; }
+        }
+        if (res.status === 429 && attempt < 3){
+          if (useSearch){ useSearch = false; fellBack = true; continue; }
+          if (mdl !== "gemini-flash-lite-latest"){ mdl = "gemini-flash-lite-latest"; continue; }
+        }
+        break;
+      }
       if (!res.ok){
         S.history.pop(); persist();
         addMsg("s", friendlyError(res.status, data.error && data.error.message), null, true);
@@ -234,7 +259,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
       S.history.push({ r:"s", t:reply });
       if (S.history.length > 200) S.history = S.history.slice(-200);
       persist();
-      addMsg("s", reply, sources);
+      addMsg("s", reply + (fellBack ? "\n\n(Ricerca online non disponibile ora: limite gratuito raggiunto.)" : ""), sources);
       speak(reply);
       if (!S.voice) setState("", "Pronto");
     } catch(e){
@@ -251,6 +276,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
   function startListen(){
     if (!SR){ addMsg("s", "Questo browser non supporta il microfono. Usa Chrome su Android, oppure scrivi.", null, true); return; }
     if (busy) return;
+    if (wrec){ afterWake = startListen; try { wrec.stop(); } catch(e){} return; }
     window.speechSynthesis && window.speechSynthesis.cancel();
     rec = new SR(); rec.lang = "it-IT"; rec.interimResults = true; rec.continuous = false;
     var finalText = "";
@@ -283,6 +309,58 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
     toggleMic();
   });
 
+  /* ATTIVAZIONE VOCALE "EHI SIRIO" */
+  var wakeOn = false, wrec = null, afterWake = null, wakeTimer = null, wakeLock = null;
+  function sched(ms){ clearTimeout(wakeTimer); wakeTimer = setTimeout(wakeStart, ms); }
+  function isSpeaking(){ return !!(window.speechSynthesis && window.speechSynthesis.speaking); }
+  function wakeStart(){
+    if (!wakeOn || wrec) return;
+    if (busy || listening || isSpeaking() || document.hidden){ sched(900); return; }
+    wrec = new SR(); wrec.lang = "it-IT"; wrec.continuous = true; wrec.interimResults = false;
+    wrec.onresult = function(ev){
+      for (var i = ev.resultIndex; i < ev.results.length; i++){
+        if (ev.results[i].isFinal) handleWake(ev.results[i][0].transcript);
+      }
+    };
+    wrec.onerror = function(ev){
+      if (ev.error === "not-allowed" || ev.error === "service-not-allowed"){
+        wakeOn = false; updateWakeUI(); setState("", "Microfono bloccato: consentilo nelle impostazioni di Chrome.");
+      }
+    };
+    wrec.onend = function(){
+      wrec = null;
+      if (afterWake){ var f = afterWake; afterWake = null; f(); }
+      if (wakeOn) sched(350);
+    };
+    try { wrec.start(); } catch(e){ wrec = null; sched(1500); }
+  }
+  function handleWake(t){
+    if (busy || listening || isSpeaking()) return;
+    var m = t.match(/\b(sirio|siria|cirio|sirió)\b[\s,.!?]*([\s\S]*)$/i);
+    if (!m) return;
+    var rest = (m[2] || "").trim();
+    afterWake = rest ? function(){ ask(rest); } : function(){ startListen(); };
+    try { wrec.stop(); } catch(e){}
+  }
+  function updateWakeUI(){
+    $("wakeBtn").classList.toggle("on", wakeOn);
+    if (!wakeOn && wrec){ try { wrec.stop(); } catch(e){} }
+    if (!busy && !listening) setState("", "Pronto");
+  }
+  async function keepAwake(){
+    try { if (wakeOn && "wakeLock" in navigator && !wakeLock){ wakeLock = await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release", function(){ wakeLock = null; }); } } catch(e){}
+  }
+  function releaseAwake(){ try { if (wakeLock){ wakeLock.release(); wakeLock = null; } } catch(e){} }
+  $("wakeBtn").addEventListener("click", function(){
+    if (!SR){ addMsg("s", "Questo browser non supporta l'attivazione vocale. Usa Chrome su Android.", null, true); return; }
+    wakeOn = !wakeOn;
+    if (wakeOn){ keepAwake(); wakeStart(); } else { releaseAwake(); clearTimeout(wakeTimer); }
+    updateWakeUI();
+  });
+  document.addEventListener("visibilitychange", function(){
+    if (!document.hidden && wakeOn){ keepAwake(); sched(300); }
+  });
+
   /* TESTO */
   $("form").addEventListener("submit", function(e){
     e.preventDefault();
@@ -300,7 +378,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
   }
   $("openSet").addEventListener("click", openSettings);
   $("save").addEventListener("click", function(){
-    S.key = $("key").value.trim(); S.model = $("model").value.trim() || "gemini-2.5-flash";
+    S.key = $("key").value.trim(); S.model = $("model").value.trim() || "gemini-flash-latest";
     S.name = $("name").value.trim(); S.voice = $("voice").checked;
     persist(); $("settings").classList.remove("open");
     if (!S.history.length) renderAll();
