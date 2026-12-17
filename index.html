@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#020a12">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Sirio</title>
+<style>
+:root{
+  --bg:#020a12; --panel:#061622; --line:#0e3a52; --cyan:#3fe0ff; --cyan-dim:#1d8fad;
+  --amber:#ffb23f; --text:#d6f4ff; --muted:#6f9db3; --danger:#ff6b6b;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{
+  background:radial-gradient(ellipse at 50% 18%, #07263a 0%, var(--bg) 62%);
+  color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  display:flex; flex-direction:column; overflow:hidden;
+  padding-top:env(safe-area-inset-top,0px);
+}
+header{display:flex;align-items:center;justify-content:space-between;padding:10px 16px 0}
+.title{font-size:15px;letter-spacing:.42em;color:var(--cyan);font-weight:600;text-indent:.42em}
+.iconbtn{background:none;border:1px solid var(--line);color:var(--cyan);width:38px;height:38px;border-radius:50%;font-size:17px;cursor:pointer}
+.iconbtn:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+
+/* ORBE */
+.stage{display:flex;flex-direction:column;align-items:center;padding:6px 0 4px}
+#orb{position:relative;width:min(46vw,190px);aspect-ratio:1;cursor:pointer;transition:transform .3s}
+#orb:active{transform:scale(.96)}
+#orb i{position:absolute;inset:0;border-radius:50%;border:2px solid transparent}
+#orb .r1{border-top-color:var(--cyan);border-bottom-color:var(--cyan-dim);animation:spin 9s linear infinite}
+#orb .r2{inset:11%;border-left-color:var(--cyan);border-right-color:var(--cyan-dim);border-style:dashed;animation:spin 14s linear infinite reverse}
+#orb .r3{inset:22%;border-top-color:var(--cyan);border-width:3px;animation:spin 5s linear infinite}
+#orb .core{inset:34%;border:none;background:radial-gradient(circle,#dffaff 0%,var(--cyan) 38%,rgba(63,224,255,.15) 72%,transparent 74%);
+  box-shadow:0 0 38px 6px rgba(63,224,255,.45);animation:breathe 3.4s ease-in-out infinite}
+#orb.listening .core{background:radial-gradient(circle,#fff 0%,var(--amber) 40%,rgba(255,178,63,.15) 72%,transparent 74%);box-shadow:0 0 46px 10px rgba(255,178,63,.5);animation:pulse .9s ease-in-out infinite}
+#orb.listening .r1,#orb.listening .r3{border-top-color:var(--amber)}
+#orb.thinking .r1{animation-duration:1.6s}
+#orb.thinking .r2{animation-duration:2.4s}
+#orb.thinking .r3{animation-duration:.9s}
+#orb.speaking .core{animation:pulse .5s ease-in-out infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes breathe{50%{transform:scale(.92);opacity:.85}}
+@keyframes pulse{50%{transform:scale(1.14)}}
+#status{margin-top:8px;font-size:13px;color:var(--muted);min-height:18px}
+
+/* CHAT */
+#log{flex:1;overflow-y:auto;padding:8px 14px 10px;display:flex;flex-direction:column;gap:10px;scroll-behavior:smooth}
+.msg{max-width:88%;padding:10px 13px;border-radius:14px;line-height:1.45;font-size:15px;white-space:pre-wrap;word-wrap:break-word}
+.msg.u{align-self:flex-end;background:#0b3a52;border:1px solid var(--line);border-bottom-right-radius:4px}
+.msg.s{align-self:flex-start;background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--cyan);border-bottom-left-radius:4px}
+.msg.err{border-left-color:var(--danger);color:#ffd2d2}
+.src{display:block;margin-top:8px;font-size:12px;color:var(--muted)}
+.src a{color:var(--cyan-dim);text-decoration:none;margin-right:8px}
+.hello{align-self:center;text-align:center;color:var(--muted);font-size:14px;padding:12px 24px;line-height:1.5}
+
+/* BARRA INPUT */
+form{display:flex;gap:8px;padding:8px 12px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);background:rgba(2,10,18,.9)}
+#txt{flex:1;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:22px;padding:11px 16px;font-size:16px;font-family:inherit;resize:none;max-height:110px}
+#mic,#go{width:46px;height:46px;border-radius:50%;border:1px solid var(--cyan-dim);background:var(--panel);color:var(--cyan);font-size:19px;cursor:pointer;flex:none}
+#go{background:var(--cyan);color:#021018;border-color:var(--cyan)}
+#mic.on{background:var(--amber);border-color:var(--amber);color:#201400}
+
+/* IMPOSTAZIONI */
+#settings{position:fixed;inset:0;background:rgba(1,6,10,.88);display:none;align-items:flex-end;justify-content:center;z-index:5}
+#settings.open{display:flex}
+.sheet{width:100%;max-width:520px;max-height:92vh;overflow-y:auto;background:var(--panel);border:1px solid var(--line);border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom,0px))}
+.sheet h2{margin:0 0 14px;font-size:17px;color:var(--cyan);font-weight:600}
+label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
+.sheet input[type=text],.sheet input[type=password]{width:100%;background:var(--bg);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:11px 12px;font-size:16px}
+.row{display:flex;align-items:center;justify-content:space-between;margin-top:14px;font-size:15px}
+.btn{background:none;border:1px solid var(--cyan-dim);color:var(--cyan);padding:10px 14px;border-radius:10px;font-size:14px;cursor:pointer;margin:8px 8px 0 0}
+.btn.main{background:var(--cyan);color:#021018;border-color:var(--cyan);font-weight:600}
+.btn.warn{border-color:var(--danger);color:var(--danger)}
+#facts{margin-top:8px;font-size:14px;color:var(--text);line-height:1.5;max-height:150px;overflow-y:auto;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+@media (prefers-reduced-motion:reduce){#orb i,#orb .core{animation:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <span style="width:38px"></span>
+  <span class="title">SIRIO</span>
+  <button class="iconbtn" id="openSet" aria-label="Impostazioni">⚙</button>
+</header>
+
+<div class="stage">
+  <div id="orb" role="button" aria-label="Tocca per parlare con Sirio"><i class="r1"></i><i class="r2"></i><i class="r3"></i><i class="core"></i></div>
+  <div id="status">Pronto</div>
+</div>
+
+<div id="log"></div>
+
+<form id="form">
+  <button type="button" id="mic" aria-label="Parla">🎙</button>
+  <textarea id="txt" rows="1" placeholder="Scrivi a Sirio…" enterkeyhint="send"></textarea>
+  <button type="submit" id="go" aria-label="Invia">➤</button>
+</form>
+
+<div id="settings">
+  <div class="sheet">
+    <h2>Impostazioni di Sirio</h2>
+    <label for="key">Chiave API di Gemini</label>
+    <input type="password" id="key" placeholder="Incolla qui la chiave" autocomplete="off">
+    <label for="model">Modello Gemini</label>
+    <input type="text" id="model" autocomplete="off">
+    <label for="name">Come devo chiamarti?</label>
+    <input type="text" id="name" placeholder="Il tuo nome" autocomplete="off">
+    <div class="row"><span>Sirio risponde a voce</span><input type="checkbox" id="voice" style="width:22px;height:22px"></div>
+    <label>Cosa ricorda Sirio di te</label>
+    <div id="facts"></div>
+    <button class="btn warn" id="clearFacts" type="button">Cancella ricordi</button>
+    <button class="btn warn" id="clearChat" type="button">Cancella conversazione</button>
+    <div style="margin-top:14px"><button class="btn main" id="save" type="button">Salva e chiudi</button></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var STORE = "sirio_v1";
+  var S = { key:"", model:"gemini-2.5-flash", name:"", voice:true, facts:[], history:[] };
+  try { var saved = JSON.parse(localStorage.getItem(STORE) || "null"); if (saved) { for (var k in saved) S[k] = saved[k]; } } catch(e){}
+  function persist(){ try { localStorage.setItem(STORE, JSON.stringify(S)); } catch(e){} }
+
+  var $ = function(id){ return document.getElementById(id); };
+  var log = $("log"), orb = $("orb"), statusEl = $("status"), txt = $("txt"), micBtn = $("mic");
+  var busy = false;
+
+  function setState(cls, label){ orb.className = cls || ""; statusEl.textContent = label || "Pronto"; }
+
+  function addMsg(role, text, sources, isErr){
+    var d = document.createElement("div");
+    d.className = "msg " + role + (isErr ? " err" : "");
+    d.textContent = text;
+    if (sources && sources.length){
+      var s = document.createElement("span"); s.className = "src";
+      sources.slice(0,4).forEach(function(x){
+        var a = document.createElement("a"); a.href = x.uri; a.target = "_blank"; a.rel = "noopener";
+        a.textContent = x.title || "fonte"; s.appendChild(a);
+      });
+      d.appendChild(s);
+    }
+    log.appendChild(d); log.scrollTop = log.scrollHeight;
+  }
+
+  function renderAll(){
+    log.innerHTML = "";
+    if (!S.history.length){
+      var h = document.createElement("div"); h.className = "hello";
+      h.textContent = S.key ? "Sono Sirio. Tocca il cerchio e parlami, oppure scrivi qui sotto." : "Benvenuto. Tocca ⚙ in alto e incolla la chiave di Gemini per attivarmi.";
+      log.appendChild(h);
+    }
+    S.history.forEach(function(m){ addMsg(m.r === "u" ? "u" : "s", m.t); });
+  }
+
+  function systemPrompt(){
+    var now = new Date().toLocaleString("it-IT", { dateStyle:"full", timeStyle:"short" });
+    var p = "Sei Sirio, un assistente personale in stile Jarvis di Iron Man: elegante, efficiente, con un tocco di ironia sottile. " +
+      "Rispondi sempre in italiano, in modo breve e chiaro (di solito 1-4 frasi), perché le tue risposte vengono lette e pronunciate a voce su uno smartphone. " +
+      "Non usare elenchi puntati, asterischi, titoli o markdown. " +
+      "Per notizie, meteo, prezzi, risultati o qualsiasi informazione recente cerca online prima di rispondere. " +
+      "Data e ora attuali: " + now + ". ";
+    if (S.name) p += "L'utente si chiama " + S.name + ". ";
+    if (S.facts.length) p += "Cose che sai dell'utente: " + S.facts.join("; ") + ". ";
+    p += "Quando l'utente ti dice un'informazione personale duratura (nome di familiari, gusti, abitudini, impegni importanti) o ti chiede di ricordare qualcosa, " +
+      "aggiungi alla fine della risposta, su una riga a parte, il marcatore [[RICORDA: frase breve in terza persona]]. Non usarlo per altro.";
+    return p;
+  }
+
+  function stripForSpeech(t){
+    return t.replace(/https?:\/\/\S+/g, "").replace(/[*_#`>~]/g, "").replace(/\s+/g, " ").trim();
+  }
+
+  function speak(text){
+    if (!S.voice || !("speechSynthesis" in window)) { setState("", "Pronto"); return; }
+    window.speechSynthesis.cancel();
+    var u = new SpeechSynthesisUtterance(stripForSpeech(text));
+    u.lang = "it-IT"; u.rate = 1.02; u.pitch = 0.9;
+    var vs = window.speechSynthesis.getVoices();
+    for (var i=0;i<vs.length;i++){ if (vs[i].lang && vs[i].lang.toLowerCase().indexOf("it") === 0){ u.voice = vs[i]; break; } }
+    u.onstart = function(){ setState("speaking", "Sirio sta parlando… (tocca il cerchio per fermarlo)"); };
+    u.onend = u.onerror = function(){ setState("", "Pronto"); };
+    window.speechSynthesis.speak(u);
+  }
+
+  function friendlyError(status, msg){
+    if (status === 400 && /API key/i.test(msg || "")) return "La chiave API non è valida. Controllala in ⚙ Impostazioni: deve essere copiata per intero, senza spazi.";
+    if (status === 403) return "Google ha rifiutato la richiesta (403). Verifica che la chiave sia attiva su aistudio.google.com.";
+    if (status === 404) return "Il modello «" + S.model + "» non esiste più. In ⚙ Impostazioni prova un altro nome, ad esempio gemini-2.5-flash o gemini-flash-latest.";
+    if (status === 429) return "Hai raggiunto il limite gratuito di richieste di Gemini. Riprova tra qualche minuto (o domani, se è il limite giornaliero).";
+    return "Errore di connessione con Gemini" + (status ? " (" + status + ")" : "") + ". Controlla internet e riprova.";
+  }
+
+  async function ask(userText){
+    if (busy) return;
+    if (!S.key){ document.getElementById("settings").classList.add("open"); return; }
+    busy = true;
+    window.speechSynthesis && window.speechSynthesis.cancel();
+    S.history.push({ r:"u", t:userText });
+    if (S.history.length === 1) log.innerHTML = "";
+    addMsg("u", userText);
+    setState("thinking", "Sirio sta pensando…");
+    var recent = S.history.slice(-24).map(function(m){ return { role: m.r === "u" ? "user" : "model", parts:[{ text:m.t }] }; });
+    try {
+      var res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(S.model) + ":generateContent", {
+        method:"POST",
+        headers:{ "Content-Type":"application/json", "x-goog-api-key": S.key },
+        body: JSON.stringify({
+          systemInstruction:{ parts:[{ text: systemPrompt() }] },
+          contents: recent,
+          tools:[{ google_search:{} }]
+        })
+      });
+      var data = await res.json().catch(function(){ return {}; });
+      if (!res.ok){
+        S.history.pop(); persist();
+        addMsg("s", friendlyError(res.status, data.error && data.error.message), null, true);
+        setState("", "Errore"); busy = false; return;
+      }
+      var cand = data.candidates && data.candidates[0];
+      var parts = cand && cand.content && cand.content.parts || [];
+      var reply = parts.map(function(p){ return p.text || ""; }).join("").trim();
+      if (!reply) reply = "Non sono riuscito a formulare una risposta. Puoi riprovare con altre parole?";
+      var re = /\[\[RICORDA:\s*([\s\S]*?)\]\]/g, m;
+      while ((m = re.exec(reply)) !== null){
+        var f = m[1].trim();
+        if (f && S.facts.indexOf(f) < 0) S.facts.push(f);
+      }
+      if (S.facts.length > 80) S.facts = S.facts.slice(-80);
+      reply = reply.replace(re, "").trim();
+      var chunks = cand && cand.groundingMetadata && cand.groundingMetadata.groundingChunks || [];
+      var sources = chunks.filter(function(c){ return c.web; }).map(function(c){ return { uri:c.web.uri, title:c.web.title }; });
+      S.history.push({ r:"s", t:reply });
+      if (S.history.length > 200) S.history = S.history.slice(-200);
+      persist();
+      addMsg("s", reply, sources);
+      speak(reply);
+      if (!S.voice) setState("", "Pronto");
+    } catch(e){
+      S.history.pop(); persist();
+      addMsg("s", friendlyError(0), null, true);
+      setState("", "Errore");
+    }
+    busy = false;
+  }
+
+  /* VOCE IN INGRESSO */
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null, listening = false;
+  function stopListen(){ if (rec) { try { rec.stop(); } catch(e){} } }
+  function startListen(){
+    if (!SR){ addMsg("s", "Questo browser non supporta il microfono. Usa Chrome su Android, oppure scrivi.", null, true); return; }
+    if (busy) return;
+    window.speechSynthesis && window.speechSynthesis.cancel();
+    rec = new SR(); rec.lang = "it-IT"; rec.interimResults = true; rec.continuous = false;
+    var finalText = "";
+    rec.onstart = function(){ listening = true; micBtn.classList.add("on"); setState("listening", "Ti ascolto…"); };
+    rec.onresult = function(ev){
+      var interim = "";
+      for (var i = ev.resultIndex; i < ev.results.length; i++){
+        if (ev.results[i].isFinal) finalText += ev.results[i][0].transcript; else interim += ev.results[i][0].transcript;
+      }
+      txt.value = (finalText + interim).trim();
+    };
+    rec.onerror = function(ev){
+      listening = false; micBtn.classList.remove("on");
+      var msg = ev.error === "not-allowed" ? "Microfono bloccato: in Chrome tocca il lucchetto accanto all'indirizzo e consenti il microfono." :
+                ev.error === "no-speech" ? "Non ho sentito nulla." : "Errore del microfono (" + ev.error + ").";
+      setState("", msg);
+    };
+    rec.onend = function(){
+      listening = false; micBtn.classList.remove("on");
+      var t = (finalText || txt.value).trim();
+      if (t){ txt.value = ""; ask(t); } else if (!busy) { setState("", "Pronto"); }
+    };
+    try { rec.start(); } catch(e){}
+  }
+  function toggleMic(){ if (listening) stopListen(); else startListen(); }
+
+  micBtn.addEventListener("click", toggleMic);
+  orb.addEventListener("click", function(){
+    if (window.speechSynthesis && window.speechSynthesis.speaking){ window.speechSynthesis.cancel(); setState("", "Pronto"); return; }
+    toggleMic();
+  });
+
+  /* TESTO */
+  $("form").addEventListener("submit", function(e){
+    e.preventDefault();
+    var t = txt.value.trim(); if (!t) return;
+    txt.value = ""; txt.style.height = "auto"; ask(t);
+  });
+  txt.addEventListener("input", function(){ txt.style.height = "auto"; txt.style.height = Math.min(txt.scrollHeight, 110) + "px"; });
+
+  /* IMPOSTAZIONI */
+  function openSettings(){
+    $("key").value = S.key; $("model").value = S.model; $("name").value = S.name; $("voice").checked = S.voice;
+    $("facts").textContent = S.facts.length ? S.facts.map(function(f){ return "• " + f; }).join("\n") : "Ancora nessun ricordo. Dimmi qualcosa su di te e lo salverò.";
+    $("facts").style.whiteSpace = "pre-wrap";
+    $("settings").classList.add("open");
+  }
+  $("openSet").addEventListener("click", openSettings);
+  $("save").addEventListener("click", function(){
+    S.key = $("key").value.trim(); S.model = $("model").value.trim() || "gemini-2.5-flash";
+    S.name = $("name").value.trim(); S.voice = $("voice").checked;
+    persist(); $("settings").classList.remove("open");
+    if (!S.history.length) renderAll();
+  });
+  $("clearFacts").addEventListener("click", function(){
+    if (confirm("Cancellare tutto ciò che Sirio ricorda di te?")){ S.facts = []; persist(); openSettings(); }
+  });
+  $("clearChat").addEventListener("click", function(){
+    if (confirm("Cancellare la conversazione?")){ S.history = []; persist(); renderAll(); $("settings").classList.remove("open"); }
+  });
+  $("settings").addEventListener("click", function(e){ if (e.target === this) this.classList.remove("open"); });
+
+  if ("speechSynthesis" in window) window.speechSynthesis.getVoices();
+  renderAll();
+  if (!S.key) openSettings();
+})();
+</script>
+</body>
+</html>
