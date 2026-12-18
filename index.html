@@ -55,9 +55,9 @@ header{display:flex;align-items:center;justify-content:space-between;padding:10p
 @keyframes floatL{50%{transform:rotateY(13deg) rotateX(8deg) translateZ(14px)}}
 @keyframes floatR{50%{transform:rotateY(-13deg) rotateX(8deg) translateZ(14px)}}
 .hlabel{font-size:10px;letter-spacing:.2em;color:var(--cyan-dim);text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hclock{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:32px;font-weight:600;color:var(--cyan);text-shadow:0 0 14px rgba(63,224,255,.75);line-height:1.2;white-space:nowrap}
+.hclock{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:32px;font-weight:600;color:var(--cyan);text-shadow:1px 1px 0 #0e7a99,2px 2px 0 #0b6280,3px 3px 0 #08485f,4px 4px 0 #063547,5px 6px 10px rgba(0,0,0,.6),0 0 22px rgba(63,224,255,.7);line-height:1.2;white-space:nowrap}
 .hclock small{font-size:13px;color:var(--cyan-dim);margin-left:2px;text-shadow:none}
-.htemp{font-size:32px;font-weight:600;color:var(--cyan);text-shadow:0 0 14px rgba(63,224,255,.75);line-height:1.2}
+.htemp{font-size:32px;font-weight:600;color:var(--cyan);text-shadow:1px 1px 0 #0e7a99,2px 2px 0 #0b6280,3px 3px 0 #08485f,4px 4px 0 #063547,5px 6px 10px rgba(0,0,0,.6),0 0 22px rgba(63,224,255,.7);line-height:1.2}
 .hdate,.hdesc{font-size:12px;color:var(--text);text-transform:capitalize;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hmm{font-size:11px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #status{margin-top:8px;font-size:13px;color:var(--muted);min-height:18px}
@@ -154,7 +154,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
 
 <div id="settings">
   <div class="sheet">
-    <h2>Impostazioni di Sirio</h2>
+    <h2>Impostazioni di Sirio <small id="verTag" style="color:var(--muted);font-weight:400"></small></h2>
     <label for="key">Chiave API di Gemini</label>
     <input type="password" id="key" placeholder="Incolla qui la chiave" autocomplete="off">
     <label for="preset">Velocità di Sirio</label>
@@ -190,6 +190,15 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
 <script>
 (function(){
   "use strict";
+  var APP_VERSION = "14";
+  (async function(){
+    try {
+      var r = await fetch(location.pathname + "?chk=" + Date.now(), { cache:"no-store" });
+      var t = await r.text();
+      var m = t.match(/APP_VERSION = "(\d+)"/);
+      if (m && m[1] !== APP_VERSION && location.search.indexOf("r=" + m[1]) < 0) location.replace(location.pathname + "?r=" + m[1]);
+    } catch(e){}
+  })();
   var STORE = "sirio_v1";
   var S = { key:"", model:"gemini-flash-lite-latest", search:"auto", voiceName:"", pitch:0.85, rate:1, boot:true, city:"", hud:null, name:"", voice:true, facts:[], history:[] };
   try { var saved = JSON.parse(localStorage.getItem(STORE) || "null"); if (saved) { for (var k in saved) S[k] = saved[k]; } } catch(e){}
@@ -715,6 +724,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
 
   if ("speechSynthesis" in window){ window.speechSynthesis.getVoices(); window.speechSynthesis.onvoiceschanged = fillVoices; }
   renderAll();
+  $("verTag").textContent = "· v" + APP_VERSION;
   renderHud(); tick(); setInterval(tick, 1000);
   setInterval(function(){ hudRefresh(false); }, 60000);
   document.addEventListener("visibilitychange", function(){ if (!document.hidden) hudRefresh(false); });
