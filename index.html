@@ -43,6 +43,9 @@ header{display:flex;align-items:center;justify-content:space-between;padding:10p
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes breathe{50%{transform:scale(.92);opacity:.85}}
 @keyframes pulse{50%{transform:scale(1.14)}}
+#orb.three{width:min(60vw,240px)}
+#orb.three i{display:none}
+#orb canvas{width:100%;height:100%;display:block}
 #status{margin-top:8px;font-size:13px;color:var(--muted);min-height:18px}
 
 /* CHAT */
@@ -70,6 +73,7 @@ form{display:flex;gap:8px;padding:8px 12px calc(10px + env(safe-area-inset-botto
 .sheet h2{margin:0 0 14px;font-size:17px;color:var(--cyan);font-weight:600}
 label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
 .sheet input[type=text],.sheet input[type=password]{width:100%;background:var(--bg);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:11px 12px;font-size:16px}
+.sheet select{width:100%;background:var(--bg);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:11px 12px;font-size:16px}
 .row{display:flex;align-items:center;justify-content:space-between;margin-top:14px;font-size:15px}
 .btn{background:none;border:1px solid var(--cyan-dim);color:var(--cyan);padding:10px 14px;border-radius:10px;font-size:14px;cursor:pointer;margin:8px 8px 0 0}
 .btn.main{background:var(--cyan);color:#021018;border-color:var(--cyan);font-weight:600}
@@ -103,11 +107,23 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
     <h2>Impostazioni di Sirio</h2>
     <label for="key">Chiave API di Gemini</label>
     <input type="password" id="key" placeholder="Incolla qui la chiave" autocomplete="off">
-    <label for="model">Modello Gemini</label>
+    <label for="preset">Velocità di Sirio</label>
+    <select id="preset"><option value="gemini-flash-lite-latest">Veloce (consigliata)</option><option value="gemini-flash-latest">Più intelligente, più lento</option></select>
+    <label for="searchMode">Ricerca online</label>
+    <select id="searchMode"><option value="auto">Automatica: solo quando serve</option><option value="always">Sempre</option><option value="never">Mai</option></select>
+    <label for="model">Nome del modello (avanzato)</label>
     <input type="text" id="model" autocomplete="off">
     <label for="name">Come devo chiamarti?</label>
     <input type="text" id="name" placeholder="Il tuo nome" autocomplete="off">
     <div class="row"><span>Sirio risponde a voce</span><input type="checkbox" id="voice" style="width:22px;height:22px"></div>
+    <label for="voiceSel">Voce di Sirio</label>
+    <select id="voiceSel"></select>
+    <label for="pitch">Tono (più basso = più profondo)</label>
+    <input type="range" id="pitch" min="0.5" max="1.2" step="0.05" style="width:100%">
+    <label for="rate">Velocità della voce</label>
+    <input type="range" id="rate" min="0.7" max="1.3" step="0.05" style="width:100%">
+    <button class="btn" id="testVoice" type="button">▶ Prova la voce</button>
+    <button class="btn" id="jarvisVoice" type="button">Stile Jarvis</button>
     <label>Cosa ricorda Sirio di te</label>
     <div id="facts"></div>
     <button class="btn warn" id="clearFacts" type="button">Cancella ricordi</button>
@@ -116,20 +132,22 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
   </div>
 </div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 (function(){
   "use strict";
   var STORE = "sirio_v1";
-  var S = { key:"", model:"gemini-flash-latest", name:"", voice:true, facts:[], history:[] };
+  var S = { key:"", model:"gemini-flash-lite-latest", search:"auto", voiceName:"", pitch:0.85, rate:1, name:"", voice:true, facts:[], history:[] };
   try { var saved = JSON.parse(localStorage.getItem(STORE) || "null"); if (saved) { for (var k in saved) S[k] = saved[k]; } } catch(e){}
   if (S.model === "gemini-2.5-flash") S.model = "gemini-flash-latest";
+  if (!S.v2){ S.model = "gemini-flash-lite-latest"; S.search = "auto"; S.v2 = true; }
   function persist(){ try { localStorage.setItem(STORE, JSON.stringify(S)); } catch(e){} }
 
   var $ = function(id){ return document.getElementById(id); };
   var log = $("log"), orb = $("orb"), statusEl = $("status"), txt = $("txt"), micBtn = $("mic");
   var busy = false;
 
-  function setState(cls, label){ if (label === "Pronto" && typeof wakeOn !== "undefined" && wakeOn) label = "In attesa: dì «Ehi Sirio»"; orb.className = cls || ""; statusEl.textContent = label || "Pronto"; }
+  function setState(cls, label){ if (label === "Pronto" && typeof wakeOn !== "undefined" && wakeOn) label = "In attesa: dì «Ehi Sirio»"; orb.className = (cls || "") + (window.__orb3d ? " three" : ""); statusEl.textContent = label || "Pronto"; }
 
   function addMsg(role, text, sources, isErr){
     var d = document.createElement("div");
@@ -156,12 +174,12 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
     S.history.forEach(function(m){ addMsg(m.r === "u" ? "u" : "s", m.t); });
   }
 
-  function systemPrompt(){
+  function systemPrompt(withSearch){
     var now = new Date().toLocaleString("it-IT", { dateStyle:"full", timeStyle:"short" });
     var p = "Sei Sirio, un assistente personale in stile Jarvis di Iron Man: elegante, efficiente, con un tocco di ironia sottile. " +
       "Rispondi sempre in italiano, in modo breve e chiaro (di solito 1-4 frasi), perché le tue risposte vengono lette e pronunciate a voce su uno smartphone. " +
       "Non usare elenchi puntati, asterischi, titoli o markdown. " +
-      "Per notizie, meteo, prezzi, risultati o qualsiasi informazione recente cerca online prima di rispondere. " +
+      (withSearch ? "Per notizie, meteo, prezzi, risultati o qualsiasi informazione recente cerca online prima di rispondere. " : "In questa risposta non hai accesso a internet: se serve un dato recente o in tempo reale che non conosci, dillo onestamente e suggerisci di chiedere a Sirio di cercarlo. ") +
       "Data e ora attuali: " + now + ". ";
     if (S.name) p += "L'utente si chiama " + S.name + ". ";
     if (S.facts.length) p += "Cose che sai dell'utente: " + S.facts.join("; ") + ". ";
@@ -174,13 +192,23 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
     return t.replace(/https?:\/\/\S+/g, "").replace(/[*_#`>~]/g, "").replace(/\s+/g, " ").trim();
   }
 
-  function speak(text){
-    if (!S.voice || !("speechSynthesis" in window)) { setState("", "Pronto"); return; }
+  function pickVoice(name){
+    var vs = window.speechSynthesis.getVoices(), i;
+    if (name){ for (i = 0; i < vs.length; i++){ if (vs[i].name === name) return vs[i]; } }
+    for (i = 0; i < vs.length; i++){ if (vs[i].lang && vs[i].lang.toLowerCase().replace("_","-").indexOf("it") === 0) return vs[i]; }
+    return null;
+  }
+
+  function speak(text, opt){
+    opt = opt || {};
+    if ((!S.voice && !opt.force) || !("speechSynthesis" in window)) { setState("", "Pronto"); return; }
     window.speechSynthesis.cancel();
     var u = new SpeechSynthesisUtterance(stripForSpeech(text));
-    u.lang = "it-IT"; u.rate = 1.02; u.pitch = 0.9;
-    var vs = window.speechSynthesis.getVoices();
-    for (var i=0;i<vs.length;i++){ if (vs[i].lang && vs[i].lang.toLowerCase().indexOf("it") === 0){ u.voice = vs[i]; break; } }
+    u.lang = "it-IT";
+    u.rate = opt.rate || S.rate || 1;
+    u.pitch = opt.pitch || S.pitch || 0.85;
+    var v = pickVoice(opt.voiceName !== undefined ? opt.voiceName : S.voiceName);
+    if (v){ u.voice = v; u.lang = v.lang; }
     u.onstart = function(){ setState("speaking", "Sirio sta parlando… (tocca il cerchio per fermarlo)"); };
     u.onend = u.onerror = function(){ setState("", "Pronto"); };
     window.speechSynthesis.speak(u);
@@ -192,6 +220,12 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
     if (status === 404) return "Il modello «" + S.model + "» non esiste più. In ⚙ Impostazioni prova un altro nome, ad esempio gemini-flash-latest.";
     if (status === 429) return "Hai raggiunto il limite gratuito di richieste di Gemini. Riprova tra qualche minuto (o domani, se è il limite giornaliero)." + (msg ? "\n\nDettaglio di Google: " + String(msg).slice(0, 260) : "");
     return "Errore di connessione con Gemini" + (status ? " (" + status + ")" : "") + ". Controlla internet e riprova.";
+  }
+
+  function decideSearch(t){
+    if (S.search === "never") return false;
+    if (S.search === "always") return true;
+    return /(oggi|domani|stasera|stanotte|ieri|adesso|attualmente|attuale|ultime|ultimo|ultima|notizi|meteo|che tempo|tempo fa|temperatura|prezzo|prezzi|quanto costa|costo di|chi ha vinto|risultat|partita|classifica|borsa|cambio|orari|è aperto|e aperto|cerca|trova|online|internet|quando esce|2026|2027)/i.test(t);
   }
 
   async function pickModel(){
@@ -216,11 +250,11 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
     if (S.history.length === 1) log.innerHTML = "";
     addMsg("u", userText);
     setState("thinking", "Sirio sta pensando…");
-    var recent = S.history.slice(-24).map(function(m){ return { role: m.r === "u" ? "user" : "model", parts:[{ text:m.t }] }; });
+    var recent = S.history.slice(-14).map(function(m){ return { role: m.r === "u" ? "user" : "model", parts:[{ text:m.t }] }; });
     try {
-      var res, data, mdl = S.model, useSearch = true, fellBack = false;
+      var res, data, mdl = S.model, useSearch = decideSearch(userText), fellBack = false;
       for (var attempt = 0; attempt < 4; attempt++){
-        var body = { systemInstruction:{ parts:[{ text: systemPrompt() }] }, contents: recent };
+        var body = { systemInstruction:{ parts:[{ text: systemPrompt(useSearch) }] }, contents: recent };
         if (useSearch) body.tools = [{ google_search:{} }];
         res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(mdl) + ":generateContent", {
           method:"POST",
@@ -370,16 +404,29 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
   txt.addEventListener("input", function(){ txt.style.height = "auto"; txt.style.height = Math.min(txt.scrollHeight, 110) + "px"; });
 
   /* IMPOSTAZIONI */
+  function fillVoices(){
+    if (!("speechSynthesis" in window)) return;
+    var sel = $("voiceSel");
+    var vs = window.speechSynthesis.getVoices().filter(function(v){ return v.lang && v.lang.toLowerCase().replace("_","-").indexOf("it") === 0; });
+    sel.innerHTML = "";
+    var o = document.createElement("option"); o.value = ""; o.textContent = "Automatica"; sel.appendChild(o);
+    vs.forEach(function(v){ var x = document.createElement("option"); x.value = v.name; x.textContent = v.name + " (" + v.lang + ")"; sel.appendChild(x); });
+    sel.value = S.voiceName || "";
+  }
+  function voiceOpts(){ return { force:true, voiceName:$("voiceSel").value, pitch:parseFloat($("pitch").value), rate:parseFloat($("rate").value) }; }
   function openSettings(){
-    $("key").value = S.key; $("model").value = S.model; $("name").value = S.name; $("voice").checked = S.voice;
+    fillVoices(); $("pitch").value = S.pitch || 0.85; $("rate").value = S.rate || 1; $("key").value = S.key; $("model").value = S.model; $("searchMode").value = S.search || "auto"; $("preset").value = (S.model === "gemini-flash-latest") ? "gemini-flash-latest" : "gemini-flash-lite-latest"; $("name").value = S.name; $("voice").checked = S.voice;
     $("facts").textContent = S.facts.length ? S.facts.map(function(f){ return "• " + f; }).join("\n") : "Ancora nessun ricordo. Dimmi qualcosa su di te e lo salverò.";
     $("facts").style.whiteSpace = "pre-wrap";
     $("settings").classList.add("open");
   }
+  $("preset").addEventListener("change", function(){ $("model").value = this.value; });
+  $("testVoice").addEventListener("click", function(){ speak("Buonasera. Sono Sirio, a sua completa disposizione.", voiceOpts()); });
+  $("jarvisVoice").addEventListener("click", function(){ $("pitch").value = 0.75; $("rate").value = 0.95; speak("Tutti i sistemi sono operativi. Come posso aiutarla?", voiceOpts()); });
   $("openSet").addEventListener("click", openSettings);
   $("save").addEventListener("click", function(){
     S.key = $("key").value.trim(); S.model = $("model").value.trim() || "gemini-flash-latest";
-    S.name = $("name").value.trim(); S.voice = $("voice").checked;
+    S.name = $("name").value.trim(); S.voiceName = $("voiceSel").value; S.pitch = parseFloat($("pitch").value) || 0.85; S.rate = parseFloat($("rate").value) || 1; S.search = $("searchMode").value; S.voice = $("voice").checked;
     persist(); $("settings").classList.remove("open");
     if (!S.history.length) renderAll();
   });
@@ -391,7 +438,64 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
   });
   $("settings").addEventListener("click", function(e){ if (e.target === this) this.classList.remove("open"); });
 
-  if ("speechSynthesis" in window) window.speechSynthesis.getVoices();
+  /* AVATAR 3D */
+  (function(){
+    if (typeof THREE === "undefined") return;
+    try {
+      var renderer = new THREE.WebGLRenderer({ alpha:true, antialias:true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      var scene = new THREE.Scene();
+      var cam = new THREE.PerspectiveCamera(45, 1, 0.1, 100); cam.position.z = 4.2;
+      var cyan = new THREE.Color(0x3fe0ff), amber = new THREE.Color(0xffb23f);
+      var grp = new THREE.Group(); scene.add(grp);
+      var mats = [];
+      function mat(op, wire){ var m = new THREE.MeshBasicMaterial({ color:cyan.clone(), wireframe:!!wire, transparent:true, opacity:op }); mats.push(m); return m; }
+      var core = new THREE.Mesh(new THREE.SphereGeometry(0.34, 24, 24), mat(0.95)); grp.add(core);
+      var mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.62, 2), mat(0.55, true)); grp.add(mesh);
+      var shell = new THREE.Mesh(new THREE.IcosahedronGeometry(1.0, 1), mat(0.22, true)); grp.add(shell);
+      var rings = [];
+      [[0, 0, 0], [1.1, 0.4, 0], [-0.9, 1.2, 0.5]].forEach(function(r){
+        var ring = new THREE.Mesh(new THREE.TorusGeometry(1.28, 0.012, 8, 140), mat(0.8));
+        ring.rotation.set(r[0], r[1], r[2]); grp.add(ring); rings.push(ring);
+      });
+      var N = 420, pos = new Float32Array(N * 3);
+      for (var i = 0; i < N; i++){
+        var th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1), rad = 1.45 + Math.random() * 0.35;
+        pos[i*3] = rad * Math.sin(ph) * Math.cos(th); pos[i*3+1] = rad * Math.sin(ph) * Math.sin(th); pos[i*3+2] = rad * Math.cos(ph);
+      }
+      var pg = new THREE.BufferGeometry(); pg.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      var pm = new THREE.PointsMaterial({ color:cyan.clone(), size:0.035, transparent:true, opacity:0.85 }); mats.push(pm);
+      var parts = new THREE.Points(pg, pm); grp.add(parts);
+
+      orb.appendChild(renderer.domElement);
+      orb.classList.add("three"); window.__orb3d = true;
+      function resize(){ var w = orb.clientWidth || 200; renderer.setSize(w, w, false); }
+      resize(); window.addEventListener("resize", resize);
+
+      var t = 0, last = performance.now();
+      function frame(now){
+        requestAnimationFrame(frame);
+        if (document.hidden) { last = now; return; }
+        var dt = Math.min((now - last) / 1000, 0.05); last = now; t += dt;
+        var cl = orb.classList;
+        var speed = cl.contains("thinking") ? 4 : cl.contains("listening") ? 1.6 : cl.contains("speaking") ? 1.8 : 0.6;
+        var amp = cl.contains("speaking") ? 0.14 * (0.5 * Math.sin(t * 14) + 0.3 * Math.sin(t * 23.7) + 0.6)
+                : cl.contains("listening") ? 0.08 * Math.sin(t * 6) : 0.03 * Math.sin(t * 1.6);
+        grp.rotation.y += dt * 0.35 * speed; grp.rotation.x = Math.sin(t * 0.4) * 0.25;
+        mesh.rotation.y -= dt * 0.6 * speed; mesh.rotation.z += dt * 0.3 * speed;
+        shell.rotation.y += dt * 0.2 * speed;
+        for (var k = 0; k < rings.length; k++) rings[k].rotation.z += dt * (0.5 + k * 0.3) * speed * (k % 2 ? -1 : 1);
+        parts.rotation.y -= dt * 0.1 * speed;
+        core.scale.setScalar(1 + amp * 1.4); mesh.scale.setScalar(1 + amp * 0.7); shell.scale.setScalar(1 + amp * 0.3);
+        var target = cl.contains("listening") ? amber : cyan;
+        for (var j = 0; j < mats.length; j++) mats[j].color.lerp(target, 0.12);
+        renderer.render(scene, cam);
+      }
+      requestAnimationFrame(frame);
+    } catch(e){ window.__orb3d = false; }
+  })();
+
+  if ("speechSynthesis" in window){ window.speechSynthesis.getVoices(); window.speechSynthesis.onvoiceschanged = fillVoices; }
   renderAll();
   if (!S.key) openSettings();
 })();
