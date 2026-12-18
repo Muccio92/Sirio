@@ -159,6 +159,8 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
     <input type="password" id="key" placeholder="Incolla qui la chiave" autocomplete="off">
     <label for="preset">Velocità di Sirio</label>
     <select id="preset"><option value="gemini-flash-lite-latest">Veloce (consigliata)</option><option value="gemini-flash-latest">Più intelligente, più lento</option></select>
+    <label for="tavKey">Chiave API di Tavily (ricerca online, facoltativa)</label>
+    <input type="password" id="tavKey" placeholder="tvly-... (se vuota, uso la ricerca di Google)" autocomplete="off">
     <label for="searchMode">Ricerca online</label>
     <select id="searchMode"><option value="auto">Automatica: solo quando serve</option><option value="always">Sempre</option><option value="never">Mai</option></select>
     <label for="model">Nome del modello (avanzato)</label>
@@ -190,7 +192,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
 <script>
 (function(){
   "use strict";
-  var APP_VERSION = "14";
+  var APP_VERSION = "15";
   (async function(){
     try {
       var r = await fetch(location.pathname + "?chk=" + Date.now(), { cache:"no-store" });
@@ -200,7 +202,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
     } catch(e){}
   })();
   var STORE = "sirio_v1";
-  var S = { key:"", model:"gemini-flash-lite-latest", search:"auto", voiceName:"", pitch:0.85, rate:1, boot:true, city:"", hud:null, name:"", voice:true, facts:[], history:[] };
+  var S = { key:"", model:"gemini-flash-lite-latest", search:"auto", voiceName:"", pitch:0.85, rate:1, boot:true, city:"", hud:null, name:"", voice:true, facts:[], history:[], tavily:"" };
   try { var saved = JSON.parse(localStorage.getItem(STORE) || "null"); if (saved) { for (var k in saved) S[k] = saved[k]; } } catch(e){}
   if (S.model === "gemini-2.5-flash") S.model = "gemini-flash-latest";
   if (!S.v2){ S.model = "gemini-flash-lite-latest"; S.search = "auto"; S.v2 = true; }
@@ -303,6 +305,22 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
     } catch(e){ return null; }
   }
 
+  async function tavilySearch(q){
+    var ctrl = new AbortController(), t = setTimeout(function(){ ctrl.abort(); }, 12000);
+    try {
+      var r = await fetch("https://api.tavily.com/search", {
+        method:"POST",
+        headers:{ "Content-Type":"application/json", "Authorization":"Bearer " + S.tavily },
+        body: JSON.stringify({ query:q.slice(0, 380), search_depth:"basic", max_results:5, include_answer:false }),
+        signal: ctrl.signal
+      });
+      if (!r.ok) return null;
+      var d = await r.json();
+      var res = (d.results || []).filter(function(x){ return x && x.url; });
+      return res.length ? res : null;
+    } catch(e){ return null; } finally { clearTimeout(t); }
+  }
+
   async function ask(userText){
     if (busy) return;
     if (!S.key){ document.getElementById("settings").classList.add("open"); return; }
@@ -316,9 +334,20 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
     var recent = S.history.slice(-14).map(function(m){ return { role: m.r === "u" ? "user" : "model", parts:[{ text:m.t }] }; });
     try {
       var res, data, mdl = S.model, useSearch = decideSearch(userText), fellBack = false;
+      var tavSources = null, tavText = "";
+      if (useSearch && S.tavily){
+        setState("thinking", "Sirio sta cercando online…");
+        var tr = await tavilySearch(userText);
+        if (tr){
+          tavSources = tr.map(function(x){ return { uri:x.url, title:x.title }; });
+          tavText = tr.map(function(x, i){ return "[" + (i+1) + "] " + (x.title || "") + " (" + x.url + "): " + String(x.content || "").slice(0, 700); }).join("\n");
+        }
+      }
       for (var attempt = 0; attempt < 4; attempt++){
-        var body = { systemInstruction:{ parts:[{ text: systemPrompt(useSearch) }] }, contents: recent };
-        if (useSearch) body.tools = [{ google_search:{} }];
+        var sp = systemPrompt(useSearch && !tavText);
+        if (tavText) sp += " Hai appena cercato online con Tavily. Usa questi risultati per rispondere, senza inventare nulla che non contengano, e di' se non bastano: " + tavText;
+        var body = { systemInstruction:{ parts:[{ text: sp }] }, contents: recent };
+        if (useSearch && !tavText) body.tools = [{ google_search:{} }];
         res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(mdl) + ":generateContent", {
           method:"POST",
           headers:{ "Content-Type":"application/json", "x-goog-api-key": S.key },
@@ -330,7 +359,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
           if (nm && nm !== mdl){ mdl = nm; S.model = nm; persist(); continue; }
         }
         if (res.status === 429 && attempt < 3){
-          if (useSearch){ useSearch = false; fellBack = true; continue; }
+          if (useSearch && !tavText){ useSearch = false; fellBack = true; continue; }
           if (mdl !== "gemini-flash-lite-latest"){ mdl = "gemini-flash-lite-latest"; continue; }
         }
         break;
@@ -352,7 +381,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
       if (S.facts.length > 80) S.facts = S.facts.slice(-80);
       reply = reply.replace(re, "").trim();
       var chunks = cand && cand.groundingMetadata && cand.groundingMetadata.groundingChunks || [];
-      var sources = chunks.filter(function(c){ return c.web; }).map(function(c){ return { uri:c.web.uri, title:c.web.title }; });
+      var sources = tavSources || chunks.filter(function(c){ return c.web; }).map(function(c){ return { uri:c.web.uri, title:c.web.title }; });
       S.history.push({ r:"s", t:reply });
       if (S.history.length > 200) S.history = S.history.slice(-200);
       persist();
@@ -478,7 +507,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
   }
   function voiceOpts(){ return { force:true, voiceName:$("voiceSel").value, pitch:parseFloat($("pitch").value), rate:parseFloat($("rate").value) }; }
   function openSettings(){
-    $("city").value = S.city || ""; $("bootChk").checked = S.boot !== false; fillVoices(); $("pitch").value = S.pitch || 0.85; $("rate").value = S.rate || 1; $("key").value = S.key; $("model").value = S.model; $("searchMode").value = S.search || "auto"; $("preset").value = (S.model === "gemini-flash-latest") ? "gemini-flash-latest" : "gemini-flash-lite-latest"; $("name").value = S.name; $("voice").checked = S.voice;
+    $("city").value = S.city || ""; $("bootChk").checked = S.boot !== false; fillVoices(); $("pitch").value = S.pitch || 0.85; $("rate").value = S.rate || 1; $("key").value = S.key; $("tavKey").value = S.tavily || ""; $("model").value = S.model; $("searchMode").value = S.search || "auto"; $("preset").value = (S.model === "gemini-flash-latest") ? "gemini-flash-latest" : "gemini-flash-lite-latest"; $("name").value = S.name; $("voice").checked = S.voice;
     $("facts").textContent = S.facts.length ? S.facts.map(function(f){ return "• " + f; }).join("\n") : "Ancora nessun ricordo. Dimmi qualcosa su di te e lo salverò.";
     $("facts").style.whiteSpace = "pre-wrap";
     $("settings").classList.add("open");
@@ -488,7 +517,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
   $("jarvisVoice").addEventListener("click", function(){ $("pitch").value = 0.75; $("rate").value = 0.95; speak("Tutti i sistemi sono operativi. Come posso aiutarla?", voiceOpts()); });
   $("openSet").addEventListener("click", openSettings);
   $("save").addEventListener("click", function(){
-    S.key = $("key").value.trim(); S.model = $("model").value.trim() || "gemini-flash-latest";
+    S.key = $("key").value.trim(); S.tavily = $("tavKey").value.trim(); S.model = $("model").value.trim() || "gemini-flash-latest";
     S.name = $("name").value.trim(); S.city = $("city").value.trim(); S.boot = $("bootChk").checked; S.voiceName = $("voiceSel").value; S.pitch = parseFloat($("pitch").value) || 0.85; S.rate = parseFloat($("rate").value) || 1; S.search = $("searchMode").value; S.voice = $("voice").checked;
     persist(); $("settings").classList.remove("open");
     if (!S.history.length) renderAll();
