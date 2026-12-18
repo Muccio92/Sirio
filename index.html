@@ -79,6 +79,18 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
 .btn.main{background:var(--cyan);color:#021018;border-color:var(--cyan);font-weight:600}
 .btn.warn{border-color:var(--danger);color:var(--danger)}
 #facts{margin-top:8px;font-size:14px;color:var(--text);line-height:1.5;max-height:150px;overflow-y:auto;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+#boot{position:fixed;inset:0;z-index:20;display:none;background:radial-gradient(ellipse at 50% 30%,#07263a 0%,var(--bg) 70%);padding:calc(24px + env(safe-area-inset-top,0px)) 22px calc(24px + env(safe-area-inset-bottom,0px));overflow-y:auto}
+#boot.open{display:flex;align-items:center;justify-content:center}
+.bootwrap{width:100%;max-width:420px}
+.btitle{font-size:30px;letter-spacing:.5em;text-indent:.5em;color:var(--cyan);text-align:center;font-weight:600;text-shadow:0 0 22px rgba(63,224,255,.55)}
+.bsub{text-align:center;color:var(--muted);font-size:13px;letter-spacing:.12em;margin:8px 0 26px;text-transform:uppercase}
+#bootLines{margin-bottom:18px}
+.bl{display:flex;justify-content:space-between;gap:12px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;padding:7px 0;border-bottom:1px solid rgba(14,58,82,.7);animation:fadein .35s}
+.bs.ok{color:var(--cyan)} .bs.warn{color:var(--amber)} .bs.bad{color:var(--danger)}
+#bootGo{display:block;width:100%;background:none;border:1px solid var(--cyan);color:var(--cyan);padding:15px;border-radius:12px;font-size:16px;letter-spacing:.3em;cursor:pointer;box-shadow:0 0 24px rgba(63,224,255,.25)}
+#bootGo:active{background:rgba(63,224,255,.12)}
+#bootSkip{display:block;margin:16px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px}
+@keyframes fadein{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){#orb i,#orb .core{animation:none!important}}
 </style>
 </head>
@@ -102,6 +114,16 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
   <button type="submit" id="go" aria-label="Invia">➤</button>
 </form>
 
+<div id="boot">
+  <div class="bootwrap">
+    <div class="btitle">SIRIO</div>
+    <div class="bsub">Sistema di assistenza personale</div>
+    <div id="bootLines"></div>
+    <button id="bootGo" type="button">INIZIALIZZA</button>
+    <button id="bootSkip" type="button">Salta</button>
+  </div>
+</div>
+
 <div id="settings">
   <div class="sheet">
     <h2>Impostazioni di Sirio</h2>
@@ -116,6 +138,8 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
     <label for="name">Come devo chiamarti?</label>
     <input type="text" id="name" placeholder="Il tuo nome" autocomplete="off">
     <div class="row"><span>Sirio risponde a voce</span><input type="checkbox" id="voice" style="width:22px;height:22px"></div>
+    <div class="row"><span>Presentazione all'avvio</span><input type="checkbox" id="bootChk" style="width:22px;height:22px"></div>
+    <button class="btn" id="replayBoot" type="button">▶ Rivedi la presentazione</button>
     <label for="voiceSel">Voce di Sirio</label>
     <select id="voiceSel"></select>
     <label for="pitch">Tono (più basso = più profondo)</label>
@@ -137,7 +161,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
 (function(){
   "use strict";
   var STORE = "sirio_v1";
-  var S = { key:"", model:"gemini-flash-lite-latest", search:"auto", voiceName:"", pitch:0.85, rate:1, name:"", voice:true, facts:[], history:[] };
+  var S = { key:"", model:"gemini-flash-lite-latest", search:"auto", voiceName:"", pitch:0.85, rate:1, boot:true, name:"", voice:true, facts:[], history:[] };
   try { var saved = JSON.parse(localStorage.getItem(STORE) || "null"); if (saved) { for (var k in saved) S[k] = saved[k]; } } catch(e){}
   if (S.model === "gemini-2.5-flash") S.model = "gemini-flash-latest";
   if (!S.v2){ S.model = "gemini-flash-lite-latest"; S.search = "auto"; S.v2 = true; }
@@ -415,7 +439,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
   }
   function voiceOpts(){ return { force:true, voiceName:$("voiceSel").value, pitch:parseFloat($("pitch").value), rate:parseFloat($("rate").value) }; }
   function openSettings(){
-    fillVoices(); $("pitch").value = S.pitch || 0.85; $("rate").value = S.rate || 1; $("key").value = S.key; $("model").value = S.model; $("searchMode").value = S.search || "auto"; $("preset").value = (S.model === "gemini-flash-latest") ? "gemini-flash-latest" : "gemini-flash-lite-latest"; $("name").value = S.name; $("voice").checked = S.voice;
+    $("bootChk").checked = S.boot !== false; fillVoices(); $("pitch").value = S.pitch || 0.85; $("rate").value = S.rate || 1; $("key").value = S.key; $("model").value = S.model; $("searchMode").value = S.search || "auto"; $("preset").value = (S.model === "gemini-flash-latest") ? "gemini-flash-latest" : "gemini-flash-lite-latest"; $("name").value = S.name; $("voice").checked = S.voice;
     $("facts").textContent = S.facts.length ? S.facts.map(function(f){ return "• " + f; }).join("\n") : "Ancora nessun ricordo. Dimmi qualcosa su di te e lo salverò.";
     $("facts").style.whiteSpace = "pre-wrap";
     $("settings").classList.add("open");
@@ -426,7 +450,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
   $("openSet").addEventListener("click", openSettings);
   $("save").addEventListener("click", function(){
     S.key = $("key").value.trim(); S.model = $("model").value.trim() || "gemini-flash-latest";
-    S.name = $("name").value.trim(); S.voiceName = $("voiceSel").value; S.pitch = parseFloat($("pitch").value) || 0.85; S.rate = parseFloat($("rate").value) || 1; S.search = $("searchMode").value; S.voice = $("voice").checked;
+    S.name = $("name").value.trim(); S.boot = $("bootChk").checked; S.voiceName = $("voiceSel").value; S.pitch = parseFloat($("pitch").value) || 0.85; S.rate = parseFloat($("rate").value) || 1; S.search = $("searchMode").value; S.voice = $("voice").checked;
     persist(); $("settings").classList.remove("open");
     if (!S.history.length) renderAll();
   });
@@ -437,6 +461,113 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
     if (confirm("Cancellare la conversazione?")){ S.history = []; persist(); renderAll(); $("settings").classList.remove("open"); }
   });
   $("settings").addEventListener("click", function(e){ if (e.target === this) this.classList.remove("open"); });
+
+  /* PRESENTAZIONE ALL'AVVIO */
+  var bootRunning = false;
+  function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+  function fetchT(url, opt, ms){
+    var c = new AbortController(), t = setTimeout(function(){ c.abort(); }, ms);
+    opt = opt || {}; opt.signal = c.signal;
+    return fetch(url, opt).finally(function(){ clearTimeout(t); });
+  }
+  function getPos(){
+    return new Promise(function(res){
+      if (!navigator.geolocation) return res(null);
+      navigator.geolocation.getCurrentPosition(function(p){ res(p.coords); }, function(){ res(null); }, { timeout:10000, maximumAge:600000 });
+    });
+  }
+  function bootLine(label){
+    var d = document.createElement("div"); d.className = "bl";
+    var a = document.createElement("span"); a.textContent = label;
+    var b = document.createElement("span"); b.className = "bs"; b.textContent = "…";
+    d.appendChild(a); d.appendChild(b);
+    var box = $("bootLines"); box.appendChild(d);
+    return function(ok, txt){ b.textContent = txt; b.className = "bs " + (ok === false ? "bad" : ok === null ? "warn" : "ok"); };
+  }
+  function wxDesc(c){
+    if (c === 0) return "cielo sereno";
+    if (c === 1) return "prevalentemente sereno";
+    if (c === 2) return "parzialmente nuvoloso";
+    if (c === 3) return "cielo coperto";
+    if (c === 45 || c === 48) return "nebbia";
+    if (c >= 51 && c <= 57) return "pioviggine";
+    if (c >= 61 && c <= 67) return "pioggia";
+    if (c >= 71 && c <= 77) return "neve";
+    if (c >= 80 && c <= 82) return "rovesci di pioggia";
+    if (c === 85 || c === 86) return "rovesci di neve";
+    if (c >= 95) return "temporale";
+    return "tempo variabile";
+  }
+  function startBoot(){
+    bootRunning = false;
+    $("bootLines").innerHTML = "";
+    $("bootGo").style.display = "block";
+    $("boot").classList.add("open");
+  }
+  async function runBoot(){
+    if (bootRunning) return;
+    bootRunning = true; $("bootGo").style.display = "none";
+    var issues = [], done;
+    done = bootLine("Sistemi principali"); await sleep(450); done(true, "OK");
+    done = bootLine("Connessione internet"); await sleep(350);
+    var on = navigator.onLine !== false; done(on, on ? "online" : "assente");
+    if (!on) issues.push("manca la connessione internet");
+    done = bootLine("Cervello Gemini");
+    try {
+      var r = await fetchT("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(S.model), { headers:{ "x-goog-api-key": S.key } }, 8000);
+      if (r.ok) done(true, "online");
+      else if (r.status === 400 || r.status === 403){ done(false, "chiave non valida"); issues.push("la chiave di Gemini non è valida"); }
+      else done(null, "da verificare (" + r.status + ")");
+    } catch(e){ done(false, "non risponde"); issues.push("Gemini non risponde"); }
+    done = bootLine("Memoria"); await sleep(300); done(true, S.facts.length + " ricordi");
+    done = bootLine("Sintesi vocale"); await sleep(300);
+    if ("speechSynthesis" in window) done(true, S.voice ? "attiva" : "silenziosa"); else done(null, "non disponibile");
+    done = bootLine("Microfono"); await sleep(300);
+    if (SR) done(true, "supportato"); else { done(null, "non supportato"); }
+    done = bootLine("Localizzazione");
+    var co = await getPos(), place = "";
+    if (co){
+      try {
+        var gr = await fetchT("https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=" + co.latitude + "&longitude=" + co.longitude + "&localityLanguage=it", {}, 6000);
+        var gj = await gr.json(); place = gj.city || gj.locality || gj.principalSubdivision || "";
+      } catch(e){}
+      done(true, place || "rilevata");
+    } else done(null, "non disponibile");
+    done = bootLine("Meteo");
+    var wx = null;
+    if (co){
+      try {
+        var wr = await fetchT("https://api.open-meteo.com/v1/forecast?latitude=" + co.latitude + "&longitude=" + co.longitude + "&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=1", {}, 8000);
+        var wj = await wr.json();
+        wx = { t:Math.round(wj.current.temperature_2m), d:wxDesc(wj.current.weather_code), max:Math.round(wj.daily.temperature_2m_max[0]), min:Math.round(wj.daily.temperature_2m_min[0]), p:wj.daily.precipitation_probability_max[0] };
+        done(true, wx.t + "° " + wx.d);
+      } catch(e){ done(null, "non disponibile"); }
+    } else done(null, "serve la posizione");
+    var now = new Date();
+    var hhmm = now.toLocaleTimeString("it-IT", { hour:"2-digit", minute:"2-digit" });
+    var data = now.toLocaleDateString("it-IT", { weekday:"long", day:"numeric", month:"long" });
+    done = bootLine("Ora locale"); await sleep(250); done(true, hhmm);
+
+    var h = now.getHours();
+    var saluto = h < 5 ? "Buonanotte" : h < 12 ? "Buongiorno" : h < 18 ? "Buon pomeriggio" : "Buonasera";
+    var msg = saluto + (S.name ? " " + S.name : "") + ". ";
+    msg += issues.length ? "Rilevo alcune anomalie: " + issues.join(", ") + ". " : "Tutti i sistemi sono operativi. ";
+    msg += "Sono le " + hhmm + " di " + data + ". ";
+    if (wx) msg += (place ? "A " + place : "Nella tua zona") + " ci sono " + wx.t + " gradi, " + wx.d + ". Oggi minima " + wx.min + ", massima " + wx.max + ", probabilità di pioggia " + (wx.p == null ? "non disponibile" : wx.p + " per cento") + ". ";
+    msg += "Sono a tua disposizione.";
+    if (!S.history.length) log.innerHTML = "";
+    addMsg("s", msg);
+    await sleep(700);
+    $("boot").classList.remove("open"); bootRunning = false;
+    speak(msg);
+  }
+  $("bootGo").addEventListener("click", runBoot);
+  $("bootSkip").addEventListener("click", function(){ $("boot").classList.remove("open"); bootRunning = false; });
+  $("replayBoot").addEventListener("click", function(){
+    S.name = $("name").value.trim(); S.voiceName = $("voiceSel").value; S.pitch = parseFloat($("pitch").value) || 0.85; S.rate = parseFloat($("rate").value) || 1;
+    if ($("key").value.trim()) S.key = $("key").value.trim();
+    persist(); $("settings").classList.remove("open"); startBoot();
+  });
 
   /* AVATAR 3D */
   (function(){
@@ -497,7 +628,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
 
   if ("speechSynthesis" in window){ window.speechSynthesis.getVoices(); window.speechSynthesis.onvoiceschanged = fillVoices; }
   renderAll();
-  if (!S.key) openSettings();
+  if (!S.key) openSettings(); else if (S.boot !== false) startBoot();
 })();
 </script>
 </body>
