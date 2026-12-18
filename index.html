@@ -192,7 +192,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
 <script>
 (function(){
   "use strict";
-  var APP_VERSION = "15";
+  var APP_VERSION = "16";
   (async function(){
     try {
       var r = await fetch(location.pathname + "?chk=" + Date.now(), { cache:"no-store" });
@@ -220,9 +220,9 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
     d.textContent = text;
     if (sources && sources.length){
       var s = document.createElement("span"); s.className = "src";
-      sources.slice(0,4).forEach(function(x){
+      sources.slice(0,5).forEach(function(x, idx){
         var a = document.createElement("a"); a.href = x.uri; a.target = "_blank"; a.rel = "noopener";
-        a.textContent = x.title || "fonte"; s.appendChild(a);
+        a.textContent = "[" + (idx + 1) + "] " + (x.title || "fonte"); s.appendChild(a);
       });
       d.appendChild(s);
     }
@@ -239,13 +239,19 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
     S.history.forEach(function(m){ addMsg(m.r === "u" ? "u" : "s", m.t); });
   }
 
-  function systemPrompt(withSearch){
+  function systemPrompt(withSearch, hasTavily){
     var now = new Date().toLocaleString("it-IT", { dateStyle:"full", timeStyle:"short" });
-    var p = "Sei Sirio, un assistente personale in stile Jarvis di Iron Man: elegante, efficiente, con un tocco di ironia sottile. " +
-      "Rispondi sempre in italiano, in modo breve e chiaro (di solito 1-4 frasi), perché le tue risposte vengono lette e pronunciate a voce su uno smartphone. " +
-      "Non usare elenchi puntati, asterischi, titoli o markdown. " +
-      (withSearch ? "Per notizie, meteo, prezzi, risultati o qualsiasi informazione recente cerca online prima di rispondere. " : "In questa risposta non hai accesso a internet: se serve un dato recente o in tempo reale che non conosci, dillo onestamente e suggerisci di chiedere a Sirio di cercarlo. ") +
-      "Data e ora attuali: " + now + ". ";
+    var p = "Sei Sirio, un assistente personale in stile Jarvis di Iron Man: elegante, efficiente, preciso e con un tocco di ironia sottile. " +
+      "Rispondi sempre in italiano e non usare asterischi, titoli o markdown. ";
+    if (hasTavily){
+      p += "Hai a disposizione risultati web numerati [1]..[N] ottenuti con ricerca avanzata. Rispondi in modo netto, concreto e verificabile: riporta date, cifre, nomi propri e differenze reali presenti negli estratti. Cita i numeri di fonte tra parentesi quadre (es. [1]). Se i risultati non confermano un dato, dillo esplicitamente senza inventare o colmare i vuoti. ";
+    } else if (withSearch){
+      p += "Per notizie, meteo, prezzi, risultati o qualsiasi informazione recente cerca online prima di rispondere. Riporta dati concreti, date e nomi reali. ";
+    } else {
+      p += "Rispondi in modo breve e chiaro (di solito 1-4 frasi), perché le tue risposte vengono lette e pronunciate a voce su uno smartphone. " +
+        "In questa risposta non hai accesso a internet: se serve un dato recente o in tempo reale che non conosci, dillo onestamente e suggerisci di chiedere a Sirio di cercarlo. ";
+    }
+    p += "Data e ora attuali: " + now + ". ";
     if (S.name) p += "L'utente si chiama " + S.name + ". ";
     if (S.facts.length) p += "Cose che sai dell'utente: " + S.facts.join("; ") + ". ";
     p += "Quando l'utente ti dice un'informazione personale duratura (nome di familiari, gusti, abitudini, impegni importanti) o ti chiede di ricordare qualcosa, " +
@@ -254,7 +260,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
   }
 
   function stripForSpeech(t){
-    return t.replace(/https?:\/\/\S+/g, "").replace(/[*_#`>~]/g, "").replace(/\s+/g, " ").trim();
+    return t.replace(/https?:\/\/\S+/g, "").replace(/\[\d+\]/g, "").replace(/[*_#`>~]/g, "").replace(/\s+/g, " ").trim();
   }
 
   function pickVoice(name){
@@ -290,7 +296,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
   function decideSearch(t){
     if (S.search === "never") return false;
     if (S.search === "always") return true;
-    return /(oggi|domani|stasera|stanotte|ieri|adesso|attualmente|attuale|ultime|ultimo|ultima|notizi|meteo|che tempo|tempo fa|temperatura|prezzo|prezzi|quanto costa|costo di|chi ha vinto|risultat|partita|classifica|borsa|cambio|orari|è aperto|e aperto|cerca|trova|online|internet|quando esce|2026|2027)/i.test(t);
+    return /(oggi|domani|stasera|stanotte|ieri|adesso|attualmente|attuale|ultime|ultimo|ultima|notizi|meteo|che tempo|tempo fa|temperatura|prezzo|prezzi|quanto costa|costo di|chi ha vinto|risultat|partita|classifica|borsa|cambio|orari|è aperto|e aperto|cerca|trova|online|internet|quando esce|differenza tra|confronto|specifiche|2026|2027)/i.test(t);
   }
 
   async function pickModel(){
@@ -305,20 +311,34 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
     } catch(e){ return null; }
   }
 
-  async function tavilySearch(q){
-    var ctrl = new AbortController(), t = setTimeout(function(){ ctrl.abort(); }, 12000);
+  async function tavilySearch(q, isNews){
+    var ctrl = new AbortController(), t = setTimeout(function(){ ctrl.abort(); }, 15000);
+    var query = q.trim();
+    if (!/\b202[5-9]\b/.test(query)) query += " 2026";
     try {
       var r = await fetch("https://api.tavily.com/search", {
         method:"POST",
         headers:{ "Content-Type":"application/json", "Authorization":"Bearer " + S.tavily },
-        body: JSON.stringify({ query:q.slice(0, 380), search_depth:"basic", max_results:5, include_answer:false }),
+        body: JSON.stringify({
+          query: query.slice(0, 380),
+          topic: isNews ? "news" : "general",
+          search_depth: "advanced",
+          max_results: 6,
+          include_answer: false
+        }),
         signal: ctrl.signal
       });
-      if (!r.ok) return null;
-      var d = await r.json();
-      var res = (d.results || []).filter(function(x){ return x && x.url; });
+      var d = await r.json().catch(function(){ return {}; });
+      if (!r.ok){
+        addMsg("s", "Avviso Tavily (" + r.status + "): " + (d.error || d.detail || "verifica chiave o quota gratuita"), null, true);
+        return null;
+      }
+      var res = (d.results || []).filter(function(x){ return x && x.url && (x.content || x.title); });
       return res.length ? res : null;
-    } catch(e){ return null; } finally { clearTimeout(t); }
+    } catch(e){
+      addMsg("s", "Avviso Tavily: impossibile contattare l'API dal browser (" + (e && e.message ? e.message : "rete/CORS") + ").", null, true);
+      return null;
+    } finally { clearTimeout(t); }
   }
 
   async function ask(userText){
@@ -337,17 +357,28 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
       var tavSources = null, tavText = "";
       if (useSearch && S.tavily){
         setState("thinking", "Sirio sta cercando online…");
-        var tr = await tavilySearch(userText);
+        var isNews = /(notizi|ultime|oggi|ieri|partita|risultat|borsa|elezion|meteo)/i.test(userText);
+        var tr = await tavilySearch(userText, isNews);
         if (tr){
+          tr.sort(function(a, b){ return (b.score || 0) - (a.score || 0); });
           tavSources = tr.map(function(x){ return { uri:x.url, title:x.title }; });
-          tavText = tr.map(function(x, i){ return "[" + (i+1) + "] " + (x.title || "") + " (" + x.url + "): " + String(x.content || "").slice(0, 700); }).join("\n");
+          tavText = tr.map(function(x, i){
+            var snip = String(x.content || "").replace(/\s+/g, " ").trim().slice(0, 1600);
+            var pub = x.published_date ? " | Data: " + x.published_date : "";
+            return "[" + (i+1) + "] " + (x.title || "Fonte") + pub + " | URL: " + x.url + "\nEstratto: " + snip;
+          }).join("\n\n");
         }
       }
       for (var attempt = 0; attempt < 4; attempt++){
-        var sp = systemPrompt(useSearch && !tavText);
-        if (tavText) sp += " Hai appena cercato online con Tavily. Usa questi risultati per rispondere, senza inventare nulla che non contengano, e di' se non bastano: " + tavText;
-        var body = { systemInstruction:{ parts:[{ text: sp }] }, contents: recent };
-        if (useSearch && !tavText) body.tools = [{ google_search:{} }];
+        var hasTav = !!tavText;
+        var sp = systemPrompt(useSearch && !hasTav, hasTav);
+        if (hasTav) sp += "\n\nRisultati della ricerca online (usa solo questi dati, senza inventare nulla che non contengano):\n" + tavText;
+        var body = {
+          systemInstruction:{ parts:[{ text: sp }] },
+          contents: recent,
+          generationConfig: { temperature: hasTav ? 0.2 : 0.6 }
+        };
+        if (useSearch && !hasTav) body.tools = [{ google_search:{} }];
         res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(mdl) + ":generateContent", {
           method:"POST",
           headers:{ "Content-Type":"application/json", "x-goog-api-key": S.key },
@@ -359,7 +390,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
           if (nm && nm !== mdl){ mdl = nm; S.model = nm; persist(); continue; }
         }
         if (res.status === 429 && attempt < 3){
-          if (useSearch && !tavText){ useSearch = false; fellBack = true; continue; }
+          if (useSearch && !hasTav){ useSearch = false; fellBack = true; continue; }
           if (mdl !== "gemini-flash-lite-latest"){ mdl = "gemini-flash-lite-latest"; continue; }
         }
         break;
