@@ -155,8 +155,14 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
 <div id="settings">
   <div class="sheet">
     <h2>Impostazioni di Sirio <small id="verTag" style="color:var(--muted);font-weight:400"></small></h2>
+    <label for="provider">Cervello di Sirio</label>
+    <select id="provider"><option value="gemini">Google Gemini</option><option value="nvidia">NVIDIA NIM (API)</option></select>
     <label for="key">Chiave API di Gemini</label>
     <input type="password" id="key" placeholder="Incolla qui la chiave" autocomplete="off">
+    <label for="nvidiaKey">Chiave API di NVIDIA NIM (nvapi-...)</label>
+    <input type="password" id="nvidiaKey" placeholder="nvapi-..." autocomplete="off">
+    <label for="nvidiaModel">Modello NVIDIA NIM</label>
+    <input type="text" id="nvidiaModel" placeholder="es. nvidia/nemotron-3-ultra-550b-a55b" autocomplete="off">
     <label for="preset">Velocità di Sirio</label>
     <select id="preset"><option value="gemini-flash-lite-latest">Veloce (consigliata)</option><option value="gemini-flash-latest">Più intelligente, più lento</option></select>
     <label for="tavKey">Chiave API di Tavily (ricerca online, facoltativa)</label>
@@ -192,7 +198,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
 <script>
 (function(){
   "use strict";
-  var APP_VERSION = "16";
+  var APP_VERSION = "17";
   (async function(){
     try {
       var r = await fetch(location.pathname + "?chk=" + Date.now(), { cache:"no-store" });
@@ -202,7 +208,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
     } catch(e){}
   })();
   var STORE = "sirio_v1";
-  var S = { key:"", model:"gemini-flash-lite-latest", search:"auto", voiceName:"", pitch:0.85, rate:1, boot:true, city:"", hud:null, name:"", voice:true, facts:[], history:[], tavily:"" };
+  var S = { provider:"gemini", key:"", model:"gemini-flash-lite-latest", nvidiaKey:"", nvidiaModel:"nvidia/nemotron-3-ultra-550b-a55b", search:"auto", voiceName:"", pitch:0.85, rate:1, boot:true, city:"", hud:null, name:"", voice:true, facts:[], history:[], tavily:"" };
   try { var saved = JSON.parse(localStorage.getItem(STORE) || "null"); if (saved) { for (var k in saved) S[k] = saved[k]; } } catch(e){}
   if (S.model === "gemini-2.5-flash") S.model = "gemini-flash-latest";
   if (!S.v2){ S.model = "gemini-flash-lite-latest"; S.search = "auto"; S.v2 = true; }
@@ -341,9 +347,44 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
     } finally { clearTimeout(t); }
   }
 
+  async function callNvidia(messages, systemText, temperature){
+    var ctrl = new AbortController(), t = setTimeout(function(){ ctrl.abort(); }, 25000);
+    try {
+      var r = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
+        method:"POST",
+        headers:{
+          "Content-Type":"application/json",
+          "Authorization":"Bearer " + S.nvidiaKey
+        },
+        body: JSON.stringify({
+          model: S.nvidiaModel || "nvidia/nemotron-3-ultra-550b-a55b",
+          messages: [{ role:"system", content:systemText }].concat(messages),
+          temperature: temperature
+        }),
+        signal: ctrl.signal
+      });
+      var d = await r.json().catch(function(){ return {}; });
+      if (!r.ok){
+        var errMsg = (d.error && d.error.message) || d.detail || d.message || ("HTTP " + r.status);
+        return { ok:false, status:r.status, error:errMsg };
+      }
+      var content = d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content;
+      var text = typeof content === "string" ? content : Array.isArray(content) ? content.map(function(x){ return x.text || ""; }).join("") : "";
+      return { ok:true, text:text.trim() };
+    } catch(e){
+      return { ok:false, status:0, error:(e && e.message) || "rete/CORS" };
+    } finally { clearTimeout(t); }
+  }
+
   async function ask(userText){
     if (busy) return;
-    if (!S.key){ document.getElementById("settings").classList.add("open"); return; }
+    var activeProvider = (S.provider === "nvidia") ? "nvidia" : "gemini";
+    var hasActiveKey = activeProvider === "nvidia" ? !!S.nvidiaKey : !!S.key;
+    if (!hasActiveKey){
+      if (S.key) activeProvider = "gemini";
+      else if (S.nvidiaKey) activeProvider = "nvidia";
+      else { document.getElementById("settings").classList.add("open"); return; }
+    }
     busy = true;
     if (wrec){ try { wrec.stop(); } catch(e){} }
     window.speechSynthesis && window.speechSynthesis.cancel();
@@ -369,40 +410,67 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
           }).join("\n\n");
         }
       }
-      for (var attempt = 0; attempt < 4; attempt++){
-        var hasTav = !!tavText;
-        var sp = systemPrompt(useSearch && !hasTav, hasTav);
-        if (hasTav) sp += "\n\nRisultati della ricerca online (usa solo questi dati, senza inventare nulla che non contengano):\n" + tavText;
-        var body = {
-          systemInstruction:{ parts:[{ text: sp }] },
-          contents: recent,
-          generationConfig: { temperature: hasTav ? 0.2 : 0.6 }
-        };
-        if (useSearch && !hasTav) body.tools = [{ google_search:{} }];
-        res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(mdl) + ":generateContent", {
-          method:"POST",
-          headers:{ "Content-Type":"application/json", "x-goog-api-key": S.key },
-          body: JSON.stringify(body)
-        });
-        data = await res.json().catch(function(){ return {}; });
-        if (res.status === 404 && attempt === 0){
-          var nm = await pickModel();
-          if (nm && nm !== mdl){ mdl = nm; S.model = nm; persist(); continue; }
+      var reply = "";
+      var chunks = [];
+      var usedNvidia = false;
+      var oaiMessages = recent.map(function(m){
+        return { role: m.role === "model" ? "assistant" : "user", content: (m.parts && m.parts[0] && m.parts[0].text) || "" };
+      });
+      var hasTav = !!tavText;
+      var sp = systemPrompt(useSearch && !hasTav, hasTav);
+      if (hasTav) sp += "\n\nRisultati della ricerca online (usa solo questi dati, senza inventare nulla che non contengano):\n" + tavText;
+      var temp = hasTav ? 0.2 : 0.6;
+
+      if (activeProvider === "nvidia" && S.nvidiaKey){
+        var nv = await callNvidia(oaiMessages, sp, temp);
+        if (nv.ok){
+          reply = nv.text;
+          usedNvidia = true;
+        } else if (S.key){
+          fellBack = true;
+          addMsg("s", "Avviso NVIDIA NIM (" + nv.status + "): " + nv.error + ". Passo a Gemini.", null, true);
+        } else {
+          S.history.pop(); persist();
+          addMsg("s", "Errore NVIDIA NIM (" + nv.status + "): " + nv.error, null, true);
+          setState("", "Errore"); busy = false; return;
         }
-        if (res.status === 429 && attempt < 3){
-          if (useSearch && !hasTav){ useSearch = false; fellBack = true; continue; }
-          if (mdl !== "gemini-flash-lite-latest"){ mdl = "gemini-flash-lite-latest"; continue; }
+      }
+
+      if (!usedNvidia){
+        for (var attempt = 0; attempt < 4; attempt++){
+          var body = {
+            systemInstruction:{ parts:[{ text: sp }] },
+            contents: recent,
+            generationConfig: { temperature: temp }
+          };
+          if (useSearch && !hasTav) body.tools = [{ google_search:{} }];
+          res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(mdl) + ":generateContent", {
+            method:"POST",
+            headers:{ "Content-Type":"application/json", "x-goog-api-key": S.key },
+            body: JSON.stringify(body)
+          });
+          data = await res.json().catch(function(){ return {}; });
+          if (res.status === 404 && attempt === 0){
+            var nm = await pickModel();
+            if (nm && nm !== mdl){ mdl = nm; S.model = nm; persist(); continue; }
+          }
+          if (res.status === 429 && attempt < 3){
+            if (useSearch && !hasTav){ useSearch = false; fellBack = true; continue; }
+            if (mdl !== "gemini-flash-lite-latest"){ mdl = "gemini-flash-lite-latest"; continue; }
+          }
+          break;
         }
-        break;
+        if (!res.ok){
+          S.history.pop(); persist();
+          addMsg("s", friendlyError(res.status, data.error && data.error.message), null, true);
+          setState("", "Errore"); busy = false; return;
+        }
+        var cand = data.candidates && data.candidates[0];
+        var parts = cand && cand.content && cand.content.parts || [];
+        reply = parts.map(function(p){ return p.text || ""; }).join("").trim();
+        chunks = cand && cand.groundingMetadata && cand.groundingMetadata.groundingChunks || [];
       }
-      if (!res.ok){
-        S.history.pop(); persist();
-        addMsg("s", friendlyError(res.status, data.error && data.error.message), null, true);
-        setState("", "Errore"); busy = false; return;
-      }
-      var cand = data.candidates && data.candidates[0];
-      var parts = cand && cand.content && cand.content.parts || [];
-      var reply = parts.map(function(p){ return p.text || ""; }).join("").trim();
+
       if (!reply) reply = "Non sono riuscito a formulare una risposta. Puoi riprovare con altre parole?";
       var re = /\[\[RICORDA:\s*([\s\S]*?)\]\]/g, m;
       while ((m = re.exec(reply)) !== null){
@@ -411,7 +479,6 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
       }
       if (S.facts.length > 80) S.facts = S.facts.slice(-80);
       reply = reply.replace(re, "").trim();
-      var chunks = cand && cand.groundingMetadata && cand.groundingMetadata.groundingChunks || [];
       var sources = tavSources || chunks.filter(function(c){ return c.web; }).map(function(c){ return { uri:c.web.uri, title:c.web.title }; });
       S.history.push({ r:"s", t:reply });
       if (S.history.length > 200) S.history = S.history.slice(-200);
@@ -538,7 +605,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
   }
   function voiceOpts(){ return { force:true, voiceName:$("voiceSel").value, pitch:parseFloat($("pitch").value), rate:parseFloat($("rate").value) }; }
   function openSettings(){
-    $("city").value = S.city || ""; $("bootChk").checked = S.boot !== false; fillVoices(); $("pitch").value = S.pitch || 0.85; $("rate").value = S.rate || 1; $("key").value = S.key; $("tavKey").value = S.tavily || ""; $("model").value = S.model; $("searchMode").value = S.search || "auto"; $("preset").value = (S.model === "gemini-flash-latest") ? "gemini-flash-latest" : "gemini-flash-lite-latest"; $("name").value = S.name; $("voice").checked = S.voice;
+    $("city").value = S.city || ""; $("bootChk").checked = S.boot !== false; fillVoices(); $("pitch").value = S.pitch || 0.85; $("rate").value = S.rate || 1; $("provider").value = S.provider || "gemini"; $("key").value = S.key; $("nvidiaKey").value = S.nvidiaKey || ""; $("nvidiaModel").value = S.nvidiaModel || "nvidia/nemotron-3-ultra-550b-a55b"; $("tavKey").value = S.tavily || ""; $("model").value = S.model; $("searchMode").value = S.search || "auto"; $("preset").value = (S.model === "gemini-flash-latest") ? "gemini-flash-latest" : "gemini-flash-lite-latest"; $("name").value = S.name; $("voice").checked = S.voice;
     $("facts").textContent = S.facts.length ? S.facts.map(function(f){ return "• " + f; }).join("\n") : "Ancora nessun ricordo. Dimmi qualcosa su di te e lo salverò.";
     $("facts").style.whiteSpace = "pre-wrap";
     $("settings").classList.add("open");
@@ -548,7 +615,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
   $("jarvisVoice").addEventListener("click", function(){ $("pitch").value = 0.75; $("rate").value = 0.95; speak("Tutti i sistemi sono operativi. Come posso aiutarla?", voiceOpts()); });
   $("openSet").addEventListener("click", openSettings);
   $("save").addEventListener("click", function(){
-    S.key = $("key").value.trim(); S.tavily = $("tavKey").value.trim(); S.model = $("model").value.trim() || "gemini-flash-latest";
+    S.provider = $("provider").value || "gemini"; S.key = $("key").value.trim(); S.nvidiaKey = $("nvidiaKey").value.trim(); S.nvidiaModel = $("nvidiaModel").value.trim() || "nvidia/nemotron-3-ultra-550b-a55b"; S.tavily = $("tavKey").value.trim(); S.model = $("model").value.trim() || "gemini-flash-latest";
     S.name = $("name").value.trim(); S.city = $("city").value.trim(); S.boot = $("bootChk").checked; S.voiceName = $("voiceSel").value; S.pitch = parseFloat($("pitch").value) || 0.85; S.rate = parseFloat($("rate").value) || 1; S.search = $("searchMode").value; S.voice = $("voice").checked;
     persist(); $("settings").classList.remove("open");
     if (!S.history.length) renderAll();
@@ -612,7 +679,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
     done = bootLine("Connessione internet"); await sleep(350);
     var on = navigator.onLine !== false; done(on, on ? "online" : "assente");
     if (!on) issues.push("manca la connessione internet");
-    done = bootLine("Cervello Gemini");
+    done = bootLine(S.provider === "nvidia" ? "Cervello NVIDIA NIM" : "Cervello Gemini");
     try {
       var r = await fetchT("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(S.model), { headers:{ "x-goog-api-key": S.key } }, 8000);
       if (r.ok) done(true, "online");
@@ -789,7 +856,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
   setInterval(function(){ hudRefresh(false); }, 60000);
   document.addEventListener("visibilitychange", function(){ if (!document.hidden) hudRefresh(false); });
   $("hWx").addEventListener("click", function(){ hudRefresh(true); });
-  if (!S.key) openSettings(); else if (S.boot !== false) startBoot(); else hudRefresh(false);
+  if (!S.key && !S.nvidiaKey) openSettings(); else if (S.boot !== false) startBoot(); else hudRefresh(false);
 })();
 </script>
 </body>
