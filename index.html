@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#020a12">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Sirio</title>
+<style>
+:root{
+  --bg:#020a12; --panel:#061622; --line:#0e3a52; --cyan:#3fe0ff; --cyan-dim:#1d8fad;
+  --amber:#ffb23f; --text:#d6f4ff; --muted:#6f9db3; --danger:#ff6b6b;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{
+  background:radial-gradient(ellipse at 50% 18%, #07263a 0%, var(--bg) 62%);
+  color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  display:flex; flex-direction:column; overflow:hidden;
+  padding-top:env(safe-area-inset-top,0px);
+}
+header{display:flex;align-items:center;justify-content:space-between;padding:10px 16px 0}
+.title{font-size:15px;letter-spacing:.42em;color:var(--cyan);font-weight:600;text-indent:.42em}
+.iconbtn{background:none;border:1px solid var(--line);color:var(--cyan);width:38px;height:38px;border-radius:50%;font-size:17px;cursor:pointer}
+.iconbtn:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+
+/* ORBE */
+.stage{display:flex;flex-direction:column;align-items:center;padding:6px 0 4px}
+#orb{position:relative;width:min(46vw,190px);aspect-ratio:1;cursor:pointer;transition:transform .3s}
+#orb:active{transform:scale(.96)}
+#orb i{position:absolute;inset:0;border-radius:50%;border:2px solid transparent}
+#orb .r1{border-top-color:var(--cyan);border-bottom-color:var(--cyan-dim);animation:spin 9s linear infinite}
+#orb .r2{inset:11%;border-left-color:var(--cyan);border-right-color:var(--cyan-dim);border-style:dashed;animation:spin 14s linear infinite reverse}
+#orb .r3{inset:22%;border-top-color:var(--cyan);border-width:3px;animation:spin 5s linear infinite}
+#orb .core{inset:34%;border:none;background:radial-gradient(circle,#dffaff 0%,var(--cyan) 38%,rgba(63,224,255,.15) 72%,transparent 74%);
+  box-shadow:0 0 38px 6px rgba(63,224,255,.45);animation:breathe 3.4s ease-in-out infinite}
+#orb.listening .core{background:radial-gradient(circle,#fff 0%,var(--amber) 40%,rgba(255,178,63,.15) 72%,transparent 74%);box-shadow:0 0 46px 10px rgba(255,178,63,.5);animation:pulse .9s ease-in-out infinite}
+#orb.listening .r1,#orb.listening .r3{border-top-color:var(--amber)}
+#orb.thinking .r1{animation-duration:1.6s}
+#orb.thinking .r2{animation-duration:2.4s}
+#orb.thinking .r3{animation-duration:.9s}
+#orb.speaking .core{animation:pulse .5s ease-in-out infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes breathe{50%{transform:scale(.92);opacity:.85}}
+@keyframes pulse{50%{transform:scale(1.14)}}
+#orb.three{width:min(46vw,190px)}
+#orb.three i{display:none}
+#orb canvas{width:100%;height:100%;display:block}
+.hud{display:flex;gap:12px;padding:12px 16px 0;perspective:800px;perspective-origin:50% 120%}
+.holo{flex:1;min-width:0;position:relative;padding:10px 12px 11px;border:1px solid rgba(63,224,255,.4);border-radius:6px;background:linear-gradient(160deg,rgba(63,224,255,.16),rgba(6,22,34,.6));box-shadow:0 0 24px rgba(63,224,255,.22),inset 0 0 20px rgba(63,224,255,.08);transform-style:preserve-3d;overflow:hidden}
+.holo::before{content:"";position:absolute;inset:-1px;pointer-events:none;background:linear-gradient(var(--cyan),var(--cyan)) top left/16px 2px no-repeat,linear-gradient(var(--cyan),var(--cyan)) top left/2px 16px no-repeat,linear-gradient(var(--cyan),var(--cyan)) bottom right/16px 2px no-repeat,linear-gradient(var(--cyan),var(--cyan)) bottom right/2px 16px no-repeat}
+.holo::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(63,224,255,.07) 0 1px,transparent 1px 3px)}
+.hl{transform:rotateY(18deg) rotateX(5deg);animation:floatL 6s ease-in-out infinite}
+.hr{transform:rotateY(-18deg) rotateX(5deg);animation:floatR 6s ease-in-out infinite;animation-delay:-3s;cursor:pointer}
+@keyframes floatL{50%{transform:rotateY(13deg) rotateX(8deg) translateZ(14px)}}
+@keyframes floatR{50%{transform:rotateY(-13deg) rotateX(8deg) translateZ(14px)}}
+.hlabel{font-size:10px;letter-spacing:.2em;color:var(--cyan-dim);text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hclock{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:32px;font-weight:600;color:var(--cyan);text-shadow:1px 1px 0 #0e7a99,2px 2px 0 #0b6280,3px 3px 0 #08485f,4px 4px 0 #063547,5px 6px 10px rgba(0,0,0,.6),0 0 22px rgba(63,224,255,.7);line-height:1.2;white-space:nowrap}
+.hclock small{font-size:13px;color:var(--cyan-dim);margin-left:2px;text-shadow:none}
+.htemp{font-size:32px;font-weight:600;color:var(--cyan);text-shadow:1px 1px 0 #0e7a99,2px 2px 0 #0b6280,3px 3px 0 #08485f,4px 4px 0 #063547,5px 6px 10px rgba(0,0,0,.6),0 0 22px rgba(63,224,255,.7);line-height:1.2}
+.hdate,.hdesc{font-size:12px;color:var(--text);text-transform:capitalize;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hmm{font-size:11px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#status{margin-top:8px;font-size:13px;color:var(--muted);min-height:18px}
+
+/* CHAT */
+#log{flex:1;overflow-y:auto;padding:8px 14px 10px;display:flex;flex-direction:column;gap:10px;scroll-behavior:smooth}
+.msg{max-width:88%;padding:10px 13px;border-radius:14px;line-height:1.45;font-size:15px;white-space:pre-wrap;word-wrap:break-word}
+.msg.u{align-self:flex-end;background:#0b3a52;border:1px solid var(--line);border-bottom-right-radius:4px}
+.msg.s{align-self:flex-start;background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--cyan);border-bottom-left-radius:4px}
+.msg.err{border-left-color:var(--danger);color:#ffd2d2}
+.src{display:block;margin-top:8px;font-size:12px;color:var(--muted)}
+.src a{color:var(--cyan-dim);text-decoration:none;margin-right:8px}
+.hello{align-self:center;text-align:center;color:var(--muted);font-size:14px;padding:12px 24px;line-height:1.5}
+
+/* BARRA INPUT */
+form{display:flex;gap:8px;padding:8px 12px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);background:rgba(2,10,18,.9)}
+#txt{flex:1;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:22px;padding:11px 16px;font-size:16px;font-family:inherit;resize:none;max-height:110px}
+#mic,#go{width:46px;height:46px;border-radius:50%;border:1px solid var(--cyan-dim);background:var(--panel);color:var(--cyan);font-size:19px;cursor:pointer;flex:none}
+#go{background:var(--cyan);color:#021018;border-color:var(--cyan)}
+#wakeBtn.on{background:var(--amber);border-color:var(--amber);color:#201400}
+#mic.on{background:var(--amber);border-color:var(--amber);color:#201400}
+
+/* IMPOSTAZIONI */
+#settings{position:fixed;inset:0;background:rgba(1,6,10,.88);display:none;align-items:flex-end;justify-content:center;z-index:5}
+#settings.open{display:flex}
+.sheet{width:100%;max-width:520px;max-height:92vh;overflow-y:auto;background:var(--panel);border:1px solid var(--line);border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom,0px))}
+.sheet h2{margin:0 0 14px;font-size:17px;color:var(--cyan);font-weight:600}
+label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
+.sheet input[type=text],.sheet input[type=password]{width:100%;background:var(--bg);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:11px 12px;font-size:16px}
+.sheet select{width:100%;background:var(--bg);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:11px 12px;font-size:16px}
+.row{display:flex;align-items:center;justify-content:space-between;margin-top:14px;font-size:15px}
+.btn{background:none;border:1px solid var(--cyan-dim);color:var(--cyan);padding:10px 14px;border-radius:10px;font-size:14px;cursor:pointer;margin:8px 8px 0 0}
+.btn.main{background:var(--cyan);color:#021018;border-color:var(--cyan);font-weight:600}
+.btn.warn{border-color:var(--danger);color:var(--danger)}
+#facts{margin-top:8px;font-size:14px;color:var(--text);line-height:1.5;max-height:150px;overflow-y:auto;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+#boot{position:fixed;inset:0;z-index:20;display:none;background:radial-gradient(ellipse at 50% 30%,#07263a 0%,var(--bg) 70%);padding:calc(24px + env(safe-area-inset-top,0px)) 22px calc(24px + env(safe-area-inset-bottom,0px));overflow-y:auto}
+#boot.open{display:flex;align-items:center;justify-content:center}
+.bootwrap{width:100%;max-width:420px}
+.btitle{font-size:30px;letter-spacing:.5em;text-indent:.5em;color:var(--cyan);text-align:center;font-weight:600;text-shadow:0 0 22px rgba(63,224,255,.55)}
+.bsub{text-align:center;color:var(--muted);font-size:13px;letter-spacing:.12em;margin:8px 0 26px;text-transform:uppercase}
+#bootLines{margin-bottom:18px}
+.bl{display:flex;justify-content:space-between;gap:12px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;padding:7px 0;border-bottom:1px solid rgba(14,58,82,.7);animation:fadein .35s}
+.bs.ok{color:var(--cyan)} .bs.warn{color:var(--amber)} .bs.bad{color:var(--danger)}
+#bootGo{display:block;width:100%;background:none;border:1px solid var(--cyan);color:var(--cyan);padding:15px;border-radius:12px;font-size:16px;letter-spacing:.3em;cursor:pointer;box-shadow:0 0 24px rgba(63,224,255,.25)}
+#bootGo:active{background:rgba(63,224,255,.12)}
+#bootSkip{display:block;margin:16px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px}
+@keyframes fadein{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){#orb i,#orb .core,.holo{animation:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <button class="iconbtn" id="wakeBtn" aria-label="Attivazione vocale Ehi Sirio" title="Attivazione vocale">👂</button>
+  <span class="title">SIRIO</span>
+  <button class="iconbtn" id="openSet" aria-label="Impostazioni">⚙</button>
+</header>
+
+<div class="hud">
+  <div class="holo hl" aria-label="Orario">
+    <div class="hlabel">Ora locale</div>
+    <div class="hclock"><span id="hHM">--:--</span><small id="hSec">:--</small></div>
+    <div class="hdate" id="hDate"></div>
+  </div>
+  <div class="holo hr" id="hWx" role="button" aria-label="Meteo, tocca per aggiornare">
+    <div class="hlabel" id="hPlace">Meteo</div>
+    <div class="htemp" id="hTemp">--°</div>
+    <div class="hdesc" id="hDesc"></div>
+    <div class="hmm" id="hMinMax"></div>
+  </div>
+</div>
+
+<div class="stage">
+  <div id="orb" role="button" aria-label="Tocca per parlare con Sirio"><i class="r1"></i><i class="r2"></i><i class="r3"></i><i class="core"></i></div>
+  <div id="status">Pronto</div>
+</div>
+
+<div id="log"></div>
+
+<form id="form">
+  <button type="button" id="mic" aria-label="Parla">🎙</button>
+  <textarea id="txt" rows="1" placeholder="Scrivi a Sirio…" enterkeyhint="send"></textarea>
+  <button type="submit" id="go" aria-label="Invia">➤</button>
+</form>
+
+<div id="boot">
+  <div class="bootwrap">
+    <div class="btitle">SIRIO</div>
+    <div class="bsub">Sistema di assistenza personale</div>
+    <div id="bootLines"></div>
+    <button id="bootGo" type="button">INIZIALIZZA</button>
+    <button id="bootSkip" type="button">Salta</button>
+  </div>
+</div>
+
+<div id="settings">
+  <div class="sheet">
+    <h2>Impostazioni di Sirio <small id="verTag" style="color:var(--muted);font-weight:400"></small></h2>
+    <label for="key">Chiave API di Gemini</label>
+    <input type="password" id="key" placeholder="Incolla qui la chiave" autocomplete="off">
+    <label for="preset">Velocità di Sirio</label>
+    <select id="preset"><option value="gemini-flash-lite-latest">Veloce (consigliata)</option><option value="gemini-flash-latest">Più intelligente, più lento</option></select>
+    <label for="tavKey">Chiave API di Tavily (ricerca online, facoltativa)</label>
+    <input type="password" id="tavKey" placeholder="tvly-... (se vuota, uso la ricerca di Google)" autocomplete="off">
+    <label for="searchMode">Ricerca online</label>
+    <select id="searchMode"><option value="auto">Automatica: solo quando serve</option><option value="always">Sempre</option><option value="never">Mai</option></select>
+    <label for="model">Nome del modello (avanzato)</label>
+    <input type="text" id="model" autocomplete="off">
+    <label for="city">Città per il meteo (se la posizione non è disponibile)</label>
+    <input type="text" id="city" placeholder="es. Milano" autocomplete="off">
+    <label for="name">Come devo chiamarti?</label>
+    <input type="text" id="name" placeholder="Il tuo nome" autocomplete="off">
+    <div class="row"><span>Sirio risponde a voce</span><input type="checkbox" id="voice" style="width:22px;height:22px"></div>
+    <div class="row"><span>Presentazione all'avvio</span><input type="checkbox" id="bootChk" style="width:22px;height:22px"></div>
+    <button class="btn" id="replayBoot" type="button">▶ Rivedi la presentazione</button>
+    <label for="voiceSel">Voce di Sirio</label>
+    <select id="voiceSel"></select>
+    <label for="pitch">Tono (più basso = più profondo)</label>
+    <input type="range" id="pitch" min="0.5" max="1.2" step="0.05" style="width:100%">
+    <label for="rate">Velocità della voce</label>
+    <input type="range" id="rate" min="0.7" max="1.3" step="0.05" style="width:100%">
+    <button class="btn" id="testVoice" type="button">▶ Prova la voce</button>
+    <button class="btn" id="jarvisVoice" type="button">Stile Jarvis</button>
+    <label>Cosa ricorda Sirio di te</label>
+    <div id="facts"></div>
+    <button class="btn warn" id="clearFacts" type="button">Cancella ricordi</button>
+    <button class="btn warn" id="clearChat" type="button">Cancella conversazione</button>
+    <div style="margin-top:14px"><button class="btn main" id="save" type="button">Salva e chiudi</button></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+  "use strict";
+  var APP_VERSION = "15";
+  (async function(){
+    try {
+      var r = await fetch(location.pathname + "?chk=" + Date.now(), { cache:"no-store" });
+      var t = await r.text();
+      var m = t.match(/APP_VERSION = "(\d+)"/);
+      if (m && m[1] !== APP_VERSION && location.search.indexOf("r=" + m[1]) < 0) location.replace(location.pathname + "?r=" + m[1]);
+    } catch(e){}
+  })();
+  var STORE = "sirio_v1";
+  var S = { key:"", model:"gemini-flash-lite-latest", search:"auto", voiceName:"", pitch:0.85, rate:1, boot:true, city:"", hud:null, name:"", voice:true, facts:[], history:[], tavily:"" };
+  try { var saved = JSON.parse(localStorage.getItem(STORE) || "null"); if (saved) { for (var k in saved) S[k] = saved[k]; } } catch(e){}
+  if (S.model === "gemini-2.5-flash") S.model = "gemini-flash-latest";
+  if (!S.v2){ S.model = "gemini-flash-lite-latest"; S.search = "auto"; S.v2 = true; }
+  function persist(){ try { localStorage.setItem(STORE, JSON.stringify(S)); } catch(e){} }
+
+  var $ = function(id){ return document.getElementById(id); };
+  var log = $("log"), orb = $("orb"), statusEl = $("status"), txt = $("txt"), micBtn = $("mic");
+  var busy = false;
+
+  function setState(cls, label){ if (label === "Pronto" && typeof wakeOn !== "undefined" && wakeOn) label = "In attesa: dì «Ehi Sirio»"; orb.className = (cls || "") + (window.__orb3d ? " three" : ""); statusEl.textContent = label || "Pronto"; }
+
+  function addMsg(role, text, sources, isErr){
+    var d = document.createElement("div");
+    d.className = "msg " + role + (isErr ? " err" : "");
+    d.textContent = text;
+    if (sources && sources.length){
+      var s = document.createElement("span"); s.className = "src";
+      sources.slice(0,4).forEach(function(x){
+        var a = document.createElement("a"); a.href = x.uri; a.target = "_blank"; a.rel = "noopener";
+        a.textContent = x.title || "fonte"; s.appendChild(a);
+      });
+      d.appendChild(s);
+    }
+    log.appendChild(d); log.scrollTop = log.scrollHeight;
+  }
+
+  function renderAll(){
+    log.innerHTML = "";
+    if (!S.history.length){
+      var h = document.createElement("div"); h.className = "hello";
+      h.textContent = S.key ? "Sono Sirio. Tocca il cerchio e parlami, oppure scrivi qui sotto." : "Benvenuto. Tocca ⚙ in alto e incolla la chiave di Gemini per attivarmi.";
+      log.appendChild(h);
+    }
+    S.history.forEach(function(m){ addMsg(m.r === "u" ? "u" : "s", m.t); });
+  }
+
+  function systemPrompt(withSearch){
+    var now = new Date().toLocaleString("it-IT", { dateStyle:"full", timeStyle:"short" });
+    var p = "Sei Sirio, un assistente personale in stile Jarvis di Iron Man: elegante, efficiente, con un tocco di ironia sottile. " +
+      "Rispondi sempre in italiano, in modo breve e chiaro (di solito 1-4 frasi), perché le tue risposte vengono lette e pronunciate a voce su uno smartphone. " +
+      "Non usare elenchi puntati, asterischi, titoli o markdown. " +
+      (withSearch ? "Per notizie, meteo, prezzi, risultati o qualsiasi informazione recente cerca online prima di rispondere. " : "In questa risposta non hai accesso a internet: se serve un dato recente o in tempo reale che non conosci, dillo onestamente e suggerisci di chiedere a Sirio di cercarlo. ") +
+      "Data e ora attuali: " + now + ". ";
+    if (S.name) p += "L'utente si chiama " + S.name + ". ";
+    if (S.facts.length) p += "Cose che sai dell'utente: " + S.facts.join("; ") + ". ";
+    p += "Quando l'utente ti dice un'informazione personale duratura (nome di familiari, gusti, abitudini, impegni importanti) o ti chiede di ricordare qualcosa, " +
+      "aggiungi alla fine della risposta, su una riga a parte, il marcatore [[RICORDA: frase breve in terza persona]]. Non usarlo per altro.";
+    return p;
+  }
+
+  function stripForSpeech(t){
+    return t.replace(/https?:\/\/\S+/g, "").replace(/[*_#`>~]/g, "").replace(/\s+/g, " ").trim();
+  }
+
+  function pickVoice(name){
+    var vs = window.speechSynthesis.getVoices(), i;
+    if (name){ for (i = 0; i < vs.length; i++){ if (vs[i].name === name) return vs[i]; } }
+    for (i = 0; i < vs.length; i++){ if (vs[i].lang && vs[i].lang.toLowerCase().replace("_","-").indexOf("it") === 0) return vs[i]; }
+    return null;
+  }
+
+  function speak(text, opt){
+    opt = opt || {};
+    if ((!S.voice && !opt.force) || !("speechSynthesis" in window)) { setState("", "Pronto"); return; }
+    window.speechSynthesis.cancel();
+    var u = new SpeechSynthesisUtterance(stripForSpeech(text));
+    u.lang = "it-IT";
+    u.rate = opt.rate || S.rate || 1;
+    u.pitch = opt.pitch || S.pitch || 0.85;
+    var v = pickVoice(opt.voiceName !== undefined ? opt.voiceName : S.voiceName);
+    if (v){ u.voice = v; u.lang = v.lang; }
+    u.onstart = function(){ setState("speaking", "Sirio sta parlando… (tocca il cerchio per fermarlo)"); };
+    u.onend = u.onerror = function(){ setState("", "Pronto"); };
+    window.speechSynthesis.speak(u);
+  }
+
+  function friendlyError(status, msg){
+    if (status === 400 && /API key/i.test(msg || "")) return "La chiave API non è valida. Controllala in ⚙ Impostazioni: deve essere copiata per intero, senza spazi.";
+    if (status === 403) return "Google ha rifiutato la richiesta (403). Verifica che la chiave sia attiva su aistudio.google.com.";
+    if (status === 404) return "Il modello «" + S.model + "» non esiste più. In ⚙ Impostazioni prova un altro nome, ad esempio gemini-flash-latest.";
+    if (status === 429) return "Hai raggiunto il limite gratuito di richieste di Gemini. Riprova tra qualche minuto (o domani, se è il limite giornaliero)." + (msg ? "\n\nDettaglio di Google: " + String(msg).slice(0, 260) : "");
+    return "Errore di connessione con Gemini" + (status ? " (" + status + ")" : "") + ". Controlla internet e riprova.";
+  }
+
+  function decideSearch(t){
+    if (S.search === "never") return false;
+    if (S.search === "always") return true;
+    return /(oggi|domani|stasera|stanotte|ieri|adesso|attualmente|attuale|ultime|ultimo|ultima|notizi|meteo|che tempo|tempo fa|temperatura|prezzo|prezzi|quanto costa|costo di|chi ha vinto|risultat|partita|classifica|borsa|cambio|orari|è aperto|e aperto|cerca|trova|online|internet|quando esce|2026|2027)/i.test(t);
+  }
+
+  async function pickModel(){
+    try {
+      var r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers:{ "x-goog-api-key": S.key } });
+      var d = await r.json();
+      var list = (d.models || []).filter(function(m){ return (m.supportedGenerationMethods || []).indexOf("generateContent") >= 0; })
+        .map(function(m){ return m.name.replace(/^models\//, ""); });
+      if (list.indexOf("gemini-flash-latest") >= 0) return "gemini-flash-latest";
+      var c = list.filter(function(n){ return /^gemini-[\d.]+-flash$/.test(n); }).sort().reverse();
+      return c[0] || null;
+    } catch(e){ return null; }
+  }
+
+  async function tavilySearch(q){
+    var ctrl = new AbortController(), t = setTimeout(function(){ ctrl.abort(); }, 12000);
+    try {
+      var r = await fetch("https://api.tavily.com/search", {
+        method:"POST",
+        headers:{ "Content-Type":"application/json", "Authorization":"Bearer " + S.tavily },
+        body: JSON.stringify({ query:q.slice(0, 380), search_depth:"basic", max_results:5, include_answer:false }),
+        signal: ctrl.signal
+      });
+      if (!r.ok) return null;
+      var d = await r.json();
+      var res = (d.results || []).filter(function(x){ return x && x.url; });
+      return res.length ? res : null;
+    } catch(e){ return null; } finally { clearTimeout(t); }
+  }
+
+  async function ask(userText){
+    if (busy) return;
+    if (!S.key){ document.getElementById("settings").classList.add("open"); return; }
+    busy = true;
+    if (wrec){ try { wrec.stop(); } catch(e){} }
+    window.speechSynthesis && window.speechSynthesis.cancel();
+    S.history.push({ r:"u", t:userText });
+    if (S.history.length === 1) log.innerHTML = "";
+    addMsg("u", userText);
+    setState("thinking", "Sirio sta pensando…");
+    var recent = S.history.slice(-14).map(function(m){ return { role: m.r === "u" ? "user" : "model", parts:[{ text:m.t }] }; });
+    try {
+      var res, data, mdl = S.model, useSearch = decideSearch(userText), fellBack = false;
+      var tavSources = null, tavText = "";
+      if (useSearch && S.tavily){
+        setState("thinking", "Sirio sta cercando online…");
+        var tr = await tavilySearch(userText);
+        if (tr){
+          tavSources = tr.map(function(x){ return { uri:x.url, title:x.title }; });
+          tavText = tr.map(function(x, i){ return "[" + (i+1) + "] " + (x.title || "") + " (" + x.url + "): " + String(x.content || "").slice(0, 700); }).join("\n");
+        }
+      }
+      for (var attempt = 0; attempt < 4; attempt++){
+        var sp = systemPrompt(useSearch && !tavText);
+        if (tavText) sp += " Hai appena cercato online con Tavily. Usa questi risultati per rispondere, senza inventare nulla che non contengano, e di' se non bastano: " + tavText;
+        var body = { systemInstruction:{ parts:[{ text: sp }] }, contents: recent };
+        if (useSearch && !tavText) body.tools = [{ google_search:{} }];
+        res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(mdl) + ":generateContent", {
+          method:"POST",
+          headers:{ "Content-Type":"application/json", "x-goog-api-key": S.key },
+          body: JSON.stringify(body)
+        });
+        data = await res.json().catch(function(){ return {}; });
+        if (res.status === 404 && attempt === 0){
+          var nm = await pickModel();
+          if (nm && nm !== mdl){ mdl = nm; S.model = nm; persist(); continue; }
+        }
+        if (res.status === 429 && attempt < 3){
+          if (useSearch && !tavText){ useSearch = false; fellBack = true; continue; }
+          if (mdl !== "gemini-flash-lite-latest"){ mdl = "gemini-flash-lite-latest"; continue; }
+        }
+        break;
+      }
+      if (!res.ok){
+        S.history.pop(); persist();
+        addMsg("s", friendlyError(res.status, data.error && data.error.message), null, true);
+        setState("", "Errore"); busy = false; return;
+      }
+      var cand = data.candidates && data.candidates[0];
+      var parts = cand && cand.content && cand.content.parts || [];
+      var reply = parts.map(function(p){ return p.text || ""; }).join("").trim();
+      if (!reply) reply = "Non sono riuscito a formulare una risposta. Puoi riprovare con altre parole?";
+      var re = /\[\[RICORDA:\s*([\s\S]*?)\]\]/g, m;
+      while ((m = re.exec(reply)) !== null){
+        var f = m[1].trim();
+        if (f && S.facts.indexOf(f) < 0) S.facts.push(f);
+      }
+      if (S.facts.length > 80) S.facts = S.facts.slice(-80);
+      reply = reply.replace(re, "").trim();
+      var chunks = cand && cand.groundingMetadata && cand.groundingMetadata.groundingChunks || [];
+      var sources = tavSources || chunks.filter(function(c){ return c.web; }).map(function(c){ return { uri:c.web.uri, title:c.web.title }; });
+      S.history.push({ r:"s", t:reply });
+      if (S.history.length > 200) S.history = S.history.slice(-200);
+      persist();
+      addMsg("s", reply + (fellBack ? "\n\n(Ricerca online non disponibile ora: limite gratuito raggiunto.)" : ""), sources);
+      speak(reply);
+      if (!S.voice) setState("", "Pronto");
+    } catch(e){
+      S.history.pop(); persist();
+      addMsg("s", friendlyError(0), null, true);
+      setState("", "Errore");
+    }
+    busy = false;
+  }
+
+  /* VOCE IN INGRESSO */
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null, listening = false;
+  function stopListen(){ if (rec) { try { rec.stop(); } catch(e){} } }
+  function startListen(){
+    if (!SR){ addMsg("s", "Questo browser non supporta il microfono. Usa Chrome su Android, oppure scrivi.", null, true); return; }
+    if (busy) return;
+    if (wrec){ afterWake = startListen; try { wrec.stop(); } catch(e){} return; }
+    window.speechSynthesis && window.speechSynthesis.cancel();
+    rec = new SR(); rec.lang = "it-IT"; rec.interimResults = true; rec.continuous = false;
+    var finalText = "";
+    rec.onstart = function(){ listening = true; micBtn.classList.add("on"); setState("listening", "Ti ascolto…"); };
+    rec.onresult = function(ev){
+      var interim = "";
+      for (var i = ev.resultIndex; i < ev.results.length; i++){
+        if (ev.results[i].isFinal) finalText += ev.results[i][0].transcript; else interim += ev.results[i][0].transcript;
+      }
+      txt.value = (finalText + interim).trim();
+    };
+    rec.onerror = function(ev){
+      listening = false; micBtn.classList.remove("on");
+      var msg = ev.error === "not-allowed" ? "Microfono bloccato: in Chrome tocca il lucchetto accanto all'indirizzo e consenti il microfono." :
+                ev.error === "no-speech" ? "Non ho sentito nulla." : "Errore del microfono (" + ev.error + ").";
+      setState("", msg);
+    };
+    rec.onend = function(){
+      listening = false; micBtn.classList.remove("on");
+      var t = (finalText || txt.value).trim();
+      if (t){ txt.value = ""; ask(t); } else if (!busy) { setState("", "Pronto"); }
+    };
+    try { rec.start(); } catch(e){}
+  }
+  function toggleMic(){ if (listening) stopListen(); else startListen(); }
+
+  micBtn.addEventListener("click", toggleMic);
+  orb.addEventListener("click", function(){
+    if (window.speechSynthesis && window.speechSynthesis.speaking){ window.speechSynthesis.cancel(); setState("", "Pronto"); return; }
+    toggleMic();
+  });
+
+  /* ATTIVAZIONE VOCALE "EHI SIRIO" */
+  var wakeOn = false, wrec = null, afterWake = null, wakeTimer = null, wakeLock = null;
+  function sched(ms){ clearTimeout(wakeTimer); wakeTimer = setTimeout(wakeStart, ms); }
+  function isSpeaking(){ return !!(window.speechSynthesis && window.speechSynthesis.speaking); }
+  function wakeStart(){
+    if (!wakeOn || wrec) return;
+    if (busy || listening || isSpeaking() || document.hidden){ sched(900); return; }
+    wrec = new SR(); wrec.lang = "it-IT"; wrec.continuous = true; wrec.interimResults = false;
+    wrec.onresult = function(ev){
+      for (var i = ev.resultIndex; i < ev.results.length; i++){
+        if (ev.results[i].isFinal) handleWake(ev.results[i][0].transcript);
+      }
+    };
+    wrec.onerror = function(ev){
+      if (ev.error === "not-allowed" || ev.error === "service-not-allowed"){
+        wakeOn = false; updateWakeUI(); setState("", "Microfono bloccato: consentilo nelle impostazioni di Chrome.");
+      }
+    };
+    wrec.onend = function(){
+      wrec = null;
+      if (afterWake){ var f = afterWake; afterWake = null; f(); }
+      if (wakeOn) sched(350);
+    };
+    try { wrec.start(); } catch(e){ wrec = null; sched(1500); }
+  }
+  function handleWake(t){
+    if (busy || listening || isSpeaking()) return;
+    var m = t.match(/\b(sirio|siria|cirio|sirió)\b[\s,.!?]*([\s\S]*)$/i);
+    if (!m) return;
+    var rest = (m[2] || "").trim();
+    afterWake = rest ? function(){ ask(rest); } : function(){ startListen(); };
+    try { wrec.stop(); } catch(e){}
+  }
+  function updateWakeUI(){
+    $("wakeBtn").classList.toggle("on", wakeOn);
+    if (!wakeOn && wrec){ try { wrec.stop(); } catch(e){} }
+    if (!busy && !listening) setState("", "Pronto");
+  }
+  async function keepAwake(){
+    try { if (wakeOn && "wakeLock" in navigator && !wakeLock){ wakeLock = await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release", function(){ wakeLock = null; }); } } catch(e){}
+  }
+  function releaseAwake(){ try { if (wakeLock){ wakeLock.release(); wakeLock = null; } } catch(e){} }
+  $("wakeBtn").addEventListener("click", function(){
+    if (!SR){ addMsg("s", "Questo browser non supporta l'attivazione vocale. Usa Chrome su Android.", null, true); return; }
+    wakeOn = !wakeOn;
+    if (wakeOn){ keepAwake(); wakeStart(); } else { releaseAwake(); clearTimeout(wakeTimer); }
+    updateWakeUI();
+  });
+  document.addEventListener("visibilitychange", function(){
+    if (!document.hidden && wakeOn){ keepAwake(); sched(300); }
+  });
+
+  /* TESTO */
+  $("form").addEventListener("submit", function(e){
+    e.preventDefault();
+    var t = txt.value.trim(); if (!t) return;
+    txt.value = ""; txt.style.height = "auto"; ask(t);
+  });
+  txt.addEventListener("input", function(){ txt.style.height = "auto"; txt.style.height = Math.min(txt.scrollHeight, 110) + "px"; });
+
+  /* IMPOSTAZIONI */
+  function fillVoices(){
+    if (!("speechSynthesis" in window)) return;
+    var sel = $("voiceSel");
+    var vs = window.speechSynthesis.getVoices().filter(function(v){ return v.lang && v.lang.toLowerCase().replace("_","-").indexOf("it") === 0; });
+    sel.innerHTML = "";
+    var o = document.createElement("option"); o.value = ""; o.textContent = "Automatica"; sel.appendChild(o);
+    vs.forEach(function(v){ var x = document.createElement("option"); x.value = v.name; x.textContent = v.name + " (" + v.lang + ")"; sel.appendChild(x); });
+    sel.value = S.voiceName || "";
+  }
+  function voiceOpts(){ return { force:true, voiceName:$("voiceSel").value, pitch:parseFloat($("pitch").value), rate:parseFloat($("rate").value) }; }
+  function openSettings(){
+    $("city").value = S.city || ""; $("bootChk").checked = S.boot !== false; fillVoices(); $("pitch").value = S.pitch || 0.85; $("rate").value = S.rate || 1; $("key").value = S.key; $("tavKey").value = S.tavily || ""; $("model").value = S.model; $("searchMode").value = S.search || "auto"; $("preset").value = (S.model === "gemini-flash-latest") ? "gemini-flash-latest" : "gemini-flash-lite-latest"; $("name").value = S.name; $("voice").checked = S.voice;
+    $("facts").textContent = S.facts.length ? S.facts.map(function(f){ return "• " + f; }).join("\n") : "Ancora nessun ricordo. Dimmi qualcosa su di te e lo salverò.";
+    $("facts").style.whiteSpace = "pre-wrap";
+    $("settings").classList.add("open");
+  }
+  $("preset").addEventListener("change", function(){ $("model").value = this.value; });
+  $("testVoice").addEventListener("click", function(){ speak("Buonasera. Sono Sirio, a sua completa disposizione.", voiceOpts()); });
+  $("jarvisVoice").addEventListener("click", function(){ $("pitch").value = 0.75; $("rate").value = 0.95; speak("Tutti i sistemi sono operativi. Come posso aiutarla?", voiceOpts()); });
+  $("openSet").addEventListener("click", openSettings);
+  $("save").addEventListener("click", function(){
+    S.key = $("key").value.trim(); S.tavily = $("tavKey").value.trim(); S.model = $("model").value.trim() || "gemini-flash-latest";
+    S.name = $("name").value.trim(); S.city = $("city").value.trim(); S.boot = $("bootChk").checked; S.voiceName = $("voiceSel").value; S.pitch = parseFloat($("pitch").value) || 0.85; S.rate = parseFloat($("rate").value) || 1; S.search = $("searchMode").value; S.voice = $("voice").checked;
+    persist(); $("settings").classList.remove("open");
+    if (!S.history.length) renderAll();
+    hudRefresh(true);
+  });
+  $("clearFacts").addEventListener("click", function(){
+    if (confirm("Cancellare tutto ciò che Sirio ricorda di te?")){ S.facts = []; persist(); openSettings(); }
+  });
+  $("clearChat").addEventListener("click", function(){
+    if (confirm("Cancellare la conversazione?")){ S.history = []; persist(); renderAll(); $("settings").classList.remove("open"); }
+  });
+  $("settings").addEventListener("click", function(e){ if (e.target === this) this.classList.remove("open"); });
+
+  /* PRESENTAZIONE ALL'AVVIO */
+  var bootRunning = false;
+  function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+  function fetchT(url, opt, ms){
+    var c = new AbortController(), t = setTimeout(function(){ c.abort(); }, ms);
+    opt = opt || {}; opt.signal = c.signal;
+    return fetch(url, opt).finally(function(){ clearTimeout(t); });
+  }
+  function getPos(){
+    return new Promise(function(res){
+      if (!navigator.geolocation) return res(null);
+      navigator.geolocation.getCurrentPosition(function(p){ res(p.coords); }, function(){ res(null); }, { timeout:10000, maximumAge:600000 });
+    });
+  }
+  function bootLine(label){
+    var d = document.createElement("div"); d.className = "bl";
+    var a = document.createElement("span"); a.textContent = label;
+    var b = document.createElement("span"); b.className = "bs"; b.textContent = "…";
+    d.appendChild(a); d.appendChild(b);
+    var box = $("bootLines"); box.appendChild(d);
+    return function(ok, txt){ b.textContent = txt; b.className = "bs " + (ok === false ? "bad" : ok === null ? "warn" : "ok"); };
+  }
+  function wxDesc(c){
+    if (c === 0) return "cielo sereno";
+    if (c === 1) return "prevalentemente sereno";
+    if (c === 2) return "parzialmente nuvoloso";
+    if (c === 3) return "cielo coperto";
+    if (c === 45 || c === 48) return "nebbia";
+    if (c >= 51 && c <= 57) return "pioviggine";
+    if (c >= 61 && c <= 67) return "pioggia";
+    if (c >= 71 && c <= 77) return "neve";
+    if (c >= 80 && c <= 82) return "rovesci di pioggia";
+    if (c === 85 || c === 86) return "rovesci di neve";
+    if (c >= 95) return "temporale";
+    return "tempo variabile";
+  }
+  function startBoot(){
+    bootRunning = false;
+    $("bootLines").innerHTML = "";
+    $("bootGo").style.display = "block";
+    $("boot").classList.add("open");
+  }
+  async function runBoot(){
+    if (bootRunning) return;
+    bootRunning = true; $("bootGo").style.display = "none";
+    var issues = [], done;
+    done = bootLine("Sistemi principali"); await sleep(450); done(true, "OK");
+    done = bootLine("Connessione internet"); await sleep(350);
+    var on = navigator.onLine !== false; done(on, on ? "online" : "assente");
+    if (!on) issues.push("manca la connessione internet");
+    done = bootLine("Cervello Gemini");
+    try {
+      var r = await fetchT("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(S.model), { headers:{ "x-goog-api-key": S.key } }, 8000);
+      if (r.ok) done(true, "online");
+      else if (r.status === 400 || r.status === 403){ done(false, "chiave non valida"); issues.push("la chiave di Gemini non è valida"); }
+      else done(null, "da verificare (" + r.status + ")");
+    } catch(e){ done(false, "non risponde"); issues.push("Gemini non risponde"); }
+    done = bootLine("Memoria"); await sleep(300); done(true, S.facts.length + " ricordi");
+    done = bootLine("Sintesi vocale"); await sleep(300);
+    if ("speechSynthesis" in window) done(true, S.voice ? "attiva" : "silenziosa"); else done(null, "non disponibile");
+    done = bootLine("Microfono"); await sleep(300);
+    if (SR) done(true, "supportato"); else { done(null, "non supportato"); }
+    done = bootLine("Localizzazione");
+    var co = await getPos(), place = "";
+    if (co){
+      try {
+        var gr = await fetchT("https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=" + co.latitude + "&longitude=" + co.longitude + "&localityLanguage=it", {}, 6000);
+        var gj = await gr.json(); place = gj.city || gj.locality || gj.principalSubdivision || "";
+      } catch(e){}
+      done(true, place || "rilevata");
+    } else done(null, "non disponibile");
+    done = bootLine("Meteo");
+    var wx = null;
+    if (co){
+      try {
+        var wr = await fetchT("https://api.open-meteo.com/v1/forecast?latitude=" + co.latitude + "&longitude=" + co.longitude + "&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=1", {}, 8000);
+        var wj = await wr.json();
+        wx = { t:Math.round(wj.current.temperature_2m), d:wxDesc(wj.current.weather_code), max:Math.round(wj.daily.temperature_2m_max[0]), min:Math.round(wj.daily.temperature_2m_min[0]), p:wj.daily.precipitation_probability_max[0] };
+        done(true, wx.t + "° " + wx.d);
+      } catch(e){ done(null, "non disponibile"); }
+    } else done(null, "serve la posizione");
+    if (co && wx){ S.hud = { lat:co.latitude, lon:co.longitude, place:place, wx:wx, ts:Date.now() }; persist(); renderHud(); }
+    var now = new Date();
+    var hhmm = now.toLocaleTimeString("it-IT", { hour:"2-digit", minute:"2-digit" });
+    var data = now.toLocaleDateString("it-IT", { weekday:"long", day:"numeric", month:"long" });
+    done = bootLine("Ora locale"); await sleep(250); done(true, hhmm);
+
+    var h = now.getHours();
+    var saluto = h < 5 ? "Buonanotte" : h < 12 ? "Buongiorno" : h < 18 ? "Buon pomeriggio" : "Buonasera";
+    var msg = saluto + (S.name ? " " + S.name : "") + ". ";
+    msg += issues.length ? "Rilevo alcune anomalie: " + issues.join(", ") + ". " : "Tutti i sistemi sono operativi. ";
+    msg += "Sono le " + hhmm + " di " + data + ". ";
+    if (wx) msg += (place ? "A " + place : "Nella tua zona") + " ci sono " + wx.t + " gradi, " + wx.d + ". Oggi minima " + wx.min + ", massima " + wx.max + ", probabilità di pioggia " + (wx.p == null ? "non disponibile" : wx.p + " per cento") + ". ";
+    msg += "Sono a tua disposizione.";
+    if (!S.history.length) log.innerHTML = "";
+    addMsg("s", msg);
+    await sleep(700);
+    $("boot").classList.remove("open"); bootRunning = false;
+    speak(msg);
+  }
+  $("bootGo").addEventListener("click", runBoot);
+  $("bootSkip").addEventListener("click", function(){ $("boot").classList.remove("open"); bootRunning = false; hudRefresh(false); });
+  $("replayBoot").addEventListener("click", function(){
+    S.name = $("name").value.trim(); S.voiceName = $("voiceSel").value; S.pitch = parseFloat($("pitch").value) || 0.85; S.rate = parseFloat($("rate").value) || 1;
+    if ($("key").value.trim()) S.key = $("key").value.trim();
+    persist(); $("settings").classList.remove("open"); startBoot();
+  });
+
+  /* HUD SEMPRE VISIBILE: ORA E METEO */
+  var hudBusy = false;
+  function tick(){
+    var d = new Date();
+    $("hHM").textContent = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    $("hSec").textContent = ":" + String(d.getSeconds()).padStart(2, "0");
+    $("hDate").textContent = d.toLocaleDateString("it-IT", { weekday:"short", day:"numeric", month:"short" });
+  }
+  function renderHud(){
+    var h = S.hud;
+    $("hPlace").textContent = (h && h.place) ? h.place : "Meteo";
+    if (h && h.wx){
+      $("hTemp").textContent = h.wx.t + "°";
+      $("hDesc").textContent = h.wx.d;
+      $("hMinMax").textContent = "min " + h.wx.min + "° · max " + h.wx.max + "°" + (h.wx.p != null ? " · ☂ " + h.wx.p + "%" : "");
+    } else {
+      $("hTemp").textContent = "--°";
+      $("hDesc").textContent = "tocca per aggiornare";
+      $("hMinMax").textContent = "";
+    }
+  }
+  async function hudRefresh(force){
+    if (hudBusy || bootRunning || $("boot").classList.contains("open")) return;
+    if (!force && S.hud && S.hud.wx && Date.now() - S.hud.ts < 20 * 60 * 1000) return;
+    if (navigator.onLine === false) return;
+    hudBusy = true;
+    try {
+      var lat = null, lon = null, place = "";
+      var co = await getPos();
+      if (co){
+        lat = co.latitude; lon = co.longitude;
+        try {
+          var gr = await fetchT("https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=" + lat + "&longitude=" + lon + "&localityLanguage=it", {}, 6000);
+          var gj = await gr.json(); place = gj.city || gj.locality || gj.principalSubdivision || "";
+        } catch(e){}
+      } else if (S.city){
+        try {
+          var cr = await fetchT("https://geocoding-api.open-meteo.com/v1/search?name=" + encodeURIComponent(S.city) + "&count=1&language=it", {}, 6000);
+          var cj = await cr.json();
+          if (cj.results && cj.results[0]){ lat = cj.results[0].latitude; lon = cj.results[0].longitude; place = cj.results[0].name; }
+        } catch(e){}
+      } else if (S.hud && S.hud.lat != null){
+        lat = S.hud.lat; lon = S.hud.lon; place = S.hud.place || "";
+      }
+      if (lat != null){
+        var wr = await fetchT("https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon + "&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=1", {}, 8000);
+        var wj = await wr.json();
+        var wx = { t:Math.round(wj.current.temperature_2m), d:wxDesc(wj.current.weather_code), max:Math.round(wj.daily.temperature_2m_max[0]), min:Math.round(wj.daily.temperature_2m_min[0]), p:wj.daily.precipitation_probability_max[0] };
+        S.hud = { lat:lat, lon:lon, place:place, wx:wx, ts:Date.now() }; persist();
+      }
+    } catch(e){}
+    renderHud();
+    hudBusy = false;
+  }
+
+  /* AVATAR 3D */
+  (function(){
+    if (typeof THREE === "undefined") return;
+    try {
+      var renderer = new THREE.WebGLRenderer({ alpha:true, antialias:true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      var scene = new THREE.Scene();
+      var cam = new THREE.PerspectiveCamera(45, 1, 0.1, 100); cam.position.z = 4.2;
+      var cyan = new THREE.Color(0x3fe0ff), amber = new THREE.Color(0xffb23f);
+      var grp = new THREE.Group(); scene.add(grp);
+      var mats = [];
+      function mat(op, wire){ var m = new THREE.MeshBasicMaterial({ color:cyan.clone(), wireframe:!!wire, transparent:true, opacity:op }); mats.push(m); return m; }
+      var core = new THREE.Mesh(new THREE.SphereGeometry(0.34, 24, 24), mat(0.95)); grp.add(core);
+      var mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.62, 2), mat(0.55, true)); grp.add(mesh);
+      var shell = new THREE.Mesh(new THREE.IcosahedronGeometry(1.0, 1), mat(0.22, true)); grp.add(shell);
+      var rings = [];
+      [[0, 0, 0], [1.1, 0.4, 0], [-0.9, 1.2, 0.5]].forEach(function(r){
+        var ring = new THREE.Mesh(new THREE.TorusGeometry(1.28, 0.012, 8, 140), mat(0.8));
+        ring.rotation.set(r[0], r[1], r[2]); grp.add(ring); rings.push(ring);
+      });
+      var N = 420, pos = new Float32Array(N * 3);
+      for (var i = 0; i < N; i++){
+        var th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1), rad = 1.45 + Math.random() * 0.35;
+        pos[i*3] = rad * Math.sin(ph) * Math.cos(th); pos[i*3+1] = rad * Math.sin(ph) * Math.sin(th); pos[i*3+2] = rad * Math.cos(ph);
+      }
+      var pg = new THREE.BufferGeometry(); pg.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      var pm = new THREE.PointsMaterial({ color:cyan.clone(), size:0.035, transparent:true, opacity:0.85 }); mats.push(pm);
+      var parts = new THREE.Points(pg, pm); grp.add(parts);
+
+      orb.appendChild(renderer.domElement);
+      orb.classList.add("three"); window.__orb3d = true;
+      function resize(){ var w = orb.clientWidth || 200; renderer.setSize(w, w, false); }
+      resize(); window.addEventListener("resize", resize);
+
+      var t = 0, last = performance.now();
+      function frame(now){
+        requestAnimationFrame(frame);
+        if (document.hidden) { last = now; return; }
+        var dt = Math.min((now - last) / 1000, 0.05); last = now; t += dt;
+        var cl = orb.classList;
+        var speed = cl.contains("thinking") ? 4 : cl.contains("listening") ? 1.6 : cl.contains("speaking") ? 1.8 : 0.6;
+        var amp = cl.contains("speaking") ? 0.14 * (0.5 * Math.sin(t * 14) + 0.3 * Math.sin(t * 23.7) + 0.6)
+                : cl.contains("listening") ? 0.08 * Math.sin(t * 6) : 0.03 * Math.sin(t * 1.6);
+        grp.rotation.y += dt * 0.35 * speed; grp.rotation.x = Math.sin(t * 0.4) * 0.25;
+        mesh.rotation.y -= dt * 0.6 * speed; mesh.rotation.z += dt * 0.3 * speed;
+        shell.rotation.y += dt * 0.2 * speed;
+        for (var k = 0; k < rings.length; k++) rings[k].rotation.z += dt * (0.5 + k * 0.3) * speed * (k % 2 ? -1 : 1);
+        parts.rotation.y -= dt * 0.1 * speed;
+        core.scale.setScalar(1 + amp * 1.4); mesh.scale.setScalar(1 + amp * 0.7); shell.scale.setScalar(1 + amp * 0.3);
+        var target = cl.contains("listening") ? amber : cyan;
+        for (var j = 0; j < mats.length; j++) mats[j].color.lerp(target, 0.12);
+        renderer.render(scene, cam);
+      }
+      requestAnimationFrame(frame);
+    } catch(e){ window.__orb3d = false; }
+  })();
+
+  if ("speechSynthesis" in window){ window.speechSynthesis.getVoices(); window.speechSynthesis.onvoiceschanged = fillVoices; }
+  renderAll();
+  $("verTag").textContent = "· v" + APP_VERSION;
+  renderHud(); tick(); setInterval(tick, 1000);
+  setInterval(function(){ hudRefresh(false); }, 60000);
+  document.addEventListener("visibilitychange", function(){ if (!document.hidden) hudRefresh(false); });
+  $("hWx").addEventListener("click", function(){ hudRefresh(true); });
+  if (!S.key) openSettings(); else if (S.boot !== false) startBoot(); else hudRefresh(false);
+})();
+</script>
+</body>
+</html>
